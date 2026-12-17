@@ -34,6 +34,21 @@ original copyright and licence notices must be kept in every copy.
   binary search of `ArraySortHelper.cs` and the comparison of `Double.CompareTo`, so that the AI
   orders moves exactly as Mzinga does.
 
+## Libraries in the desktop packages
+
+The Windows and Linux packages bundle these libraries, unchanged, and a Java runtime. They are
+separate works under their own licences, which allow them to be distributed with GPL software:
+
+| Component | Licence | Source |
+|---|---|---|
+| Compose Multiplatform, Skiko, Kotlin standard library, kotlinx.coroutines, AndroidX libraries | Apache License 2.0 | <https://github.com/JetBrains/compose-multiplatform>, <https://github.com/JetBrains/skiko>, <https://github.com/JetBrains/kotlin>, <https://github.com/Kotlin/kotlinx.coroutines>, <https://android.googlesource.com/platform/frameworks/support> |
+| JmDNS 3.6.5 (finding games on the network) | Apache License 2.0 | <https://github.com/jmdns/jmdns> |
+| SLF4J 2.0.17 (API and no-operation logger used by JmDNS) | MIT | <https://github.com/qos-ch/slf4j> |
+| Java runtime (a reduced OpenJDK, made with jlink) | GPL version 2 with the Classpath Exception | <https://openjdk.org> |
+
+The Android app uses the Android versions of the same AndroidX and Kotlin libraries (Apache
+License 2.0). The text of the Apache License 2.0 is at <https://www.apache.org/licenses/LICENSE-2.0>.
+
 ## Trademarks
 
 Hive is a trademark of Gen42 Games. BugHex is not affiliated with, sponsored or endorsed by

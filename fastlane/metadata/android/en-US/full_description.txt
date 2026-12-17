@@ -6,6 +6,7 @@ BugHex is a two-player strategy game played with hexagonal bug tiles, compatible
 <li>Two players on one phone</li>
 <li>Two phones over Wi-Fi: the game is found automatically on the local network, or joined by address</li>
 <li>Two phones over Bluetooth, with no network at all</li>
+<li>Against a computer running BugHex for Windows or Linux, on the same network</li>
 </ul>
 
 <b>Features</b>

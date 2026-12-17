@@ -2,6 +2,24 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+- New: BugHex for Windows and Linux, built from the same code as the Android app. It plays against
+  the computer, two players on one computer, and network games against another computer or a phone
+  (games are found automatically, or joined by address). No Bluetooth on computers.
+  Packages: Windows installer (`.msi`) and portable `.zip`; Linux `.deb`, `.rpm` and portable
+  `.tar.gz`, each with its own Java runtime.
+- New: the mouse wheel zooms the board, and a right click shows a stack, on any device with a mouse.
+- The game logic and screens moved into a module shared by both apps. The Android app looks and
+  behaves as before (its tests' screenshots are unchanged apart from the wording below), and keeps
+  saved games.
+- Wording: the About box now speaks of "games between two phones" rather than "two-phone games".
+- Releases now include a `SHA256SUMS.txt` file for all packages, instead of one checksum file per
+  APK.
+
+Not yet tested: the Windows build on a real Windows computer, and a phone and a computer finding
+each other's games on a real network.
+
 ## [0.1.1] - 2026-12-17
 
 - Fixed: after selecting a piece, tapping a highlighted cell could place or move the piece on a

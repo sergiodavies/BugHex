@@ -9,8 +9,9 @@ Please use the issue templates. For anything about the rules or the computer pla
 [UHP notation](https://github.com/jonthysell/Mzinga/wiki/UniversalHiveProtocol), for example
 `Base+MLP;InProgress;White[3];wS1;bG1 -wS1;wQ wS1/;bQ /bG1`, so the position can be replayed exactly.
 
-For two-phone games, please say which connection (Wi-Fi or Bluetooth), the phone models and
-their Android versions.
+For games between two devices, please say which connection (Wi-Fi or Bluetooth), the devices
+(phone models and Android versions, or Windows or Linux versions). If a computer doesn't find
+games, include the output of `BugHex --check-network`.
 
 ## The engine is a faithful port: keep it that way
 
@@ -28,11 +29,17 @@ Performance changes that keep the output identical are welcome.
 
 ## Pull requests
 
-- Run `./gradlew :engine:test :app:testDebugUnitTest` before opening the pull request.
-- For UI changes, add or update a test in `app/src/test`. The tests save screenshots in
-  `app/build/screenshots`; including before and after images in the pull request helps.
-- Keep the app free of ads, trackers, analytics, accounts and network services. Two-phone games
-  must keep working with no internet connection.
+- Run `./gradlew :engine:test :app:testDebugUnitTest :desktop:test` before opening the pull request.
+- Game logic and screens live in `shared/` and serve both apps: put platform-specific code in
+  `app/` (Android) or `desktop/` (Windows and Linux) behind the interfaces in
+  `shared/.../game/Platform.kt`, so the two keep behaving the same.
+- For UI changes, add or update a test in `app/src/test` or `desktop/src/test`. The tests save
+  screenshots in `app/build/screenshots` and `desktop/build/screenshots`; including before and
+  after images in the pull request helps.
+- Don't change the network protocol in a way older versions can't detect: phones and computers
+  running different versions may meet. Raise `Message.PROTOCOL_VERSION` for incompatible changes.
+- Keep the apps free of ads, trackers, analytics, accounts and network services. Games between two
+  devices must keep working with no internet connection.
 
 ## Licence of contributions
 

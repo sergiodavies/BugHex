@@ -1,12 +1,13 @@
 # BugHex
 
-**An Android port of [Mzinga](https://github.com/jonthysell/Mzinga)**, Jon Thysell's engine and
-computer player for the board game Hive. Mzinga's rules engine and AI are translated to Kotlin and
-checked move by move against the original, and wrapped in a touch-first Android app with games
-against the computer, on one phone, or between two phones over Wi-Fi or Bluetooth.
+**A port of [Mzinga](https://github.com/jonthysell/Mzinga) for Android, Windows and Linux**:
+Jon Thysell's engine and computer player for the board game Hive. Mzinga's rules engine and AI are
+translated to Kotlin and checked move by move against the original, and wrapped in a touch-first
+Android app and a desktop app, with games against the computer, on one device, or between two
+devices: phones over Wi-Fi or Bluetooth, and phones and computers on the same network, in any mix.
 
 Free and open source software (GPL-3.0-or-later). No ads, no purchases, no accounts, no
-tracking. Two-phone games connect the phones directly: there is no server.
+tracking. Games between two devices connect them directly: there is no server.
 
 [![CI](https://github.com/sergiodavies/BugHex/actions/workflows/ci.yml/badge.svg)](https://github.com/sergiodavies/BugHex/actions/workflows/ci.yml)
 [![Licence: GPL v3 or later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
@@ -15,6 +16,9 @@ tracking. Two-phone games connect the phones directly: there is no server.
   <img src="docs/screenshots/game-moves.png" width="240" alt="A game in progress: a selected Spider and the cells it can reach">
   <img src="docs/screenshots/stacks.png" width="240" alt="A position with all expansion pieces and a stacked Mosquito">
   <img src="docs/screenshots/dark.png" width="240" alt="The same position in dark mode">
+</p>
+<p>
+  <img src="docs/screenshots/desktop.png" width="600" alt="The desktop app: a position with stacks, and the cells a Spider from the hand can reach">
 </p>
 
 *BugHex is not affiliated with or endorsed by Gen42 Games, the publisher of Hive, nor by
@@ -26,18 +30,22 @@ Jon Thysell or the Mzinga project.*
 - **Against the computer**: Mzinga's AI with its trained weights, at four levels: looking one or
   two moves ahead, or thinking for about 2 or 8 seconds a move. It runs in the background on
   several cores, like Mzinga's own engine.
-- **Same phone**: two players take turns.
+- **Same device**: two players take turns.
 - **Two phones over Wi-Fi**: the hosting phone advertises the game on the local network and the
   other phone picks it from a list, or types the host's address and port (this also works over a
   VPN). No internet connection is needed.
 - **Two phones over Bluetooth**: works anywhere, without a network.
-- Pinch to zoom, drag to pan, tap a piece to see where it can go. Stacks show their height, and a
-  long press lists the pieces in a stack.
+- **Computers too**: the Windows and Linux app plays the same network games, against another
+  computer or against a phone, and finds games hosted by either (it has no Bluetooth).
+- Pinch (or the mouse wheel) to zoom, drag to pan, tap or click a piece to see where it can go.
+  Stacks show their height, and a long press (or a right click) lists the pieces in a stack.
 - Undo (local games), hint, resign, rematch, reconnection after a dropped connection, and
-  automatic saving of games on one phone.
+  automatic saving of games on one device.
 - Light and dark themes, portrait and landscape.
 
 ## Install
+
+### Android
 
 Download the APK from the [latest release](https://github.com/sergiodavies/BugHex/releases/latest)
 and open it on your phone. Android will ask you to allow installing apps from your browser or
@@ -48,6 +56,29 @@ game. **If the update seems to hang**, Google Play Protect is probably scanning 
 which it does for every new release of an app it doesn't know yet, and some phones don't show
 this while updating. Wait a few minutes, or open the Play Store, tap your profile picture, then
 *Play Protect*, and act on the notice about BugHex there.
+
+### Windows and Linux
+
+The [releases](https://github.com/sergiodavies/BugHex/releases/latest) have, from version 0.2.0:
+
+| File | For |
+|---|---|
+| `BugHex-<version>.msi` | Windows 10 and 11 (64-bit): installs for the current user, no administrator rights needed |
+| `BugHex-<version>-windows-x64.zip` | Windows, without installing: unzip and run `BugHex.exe` |
+| `bughex_<version>_amd64.deb` | Debian, Ubuntu, Linux Mint and similar: `sudo apt install ./bughex_<version>_amd64.deb` |
+| `bughex-<version>-1.x86_64.rpm` | Fedora, openSUSE and similar: `sudo dnf install ./bughex-<version>-1.x86_64.rpm` |
+| `BugHex-<version>-linux-x64.tar.gz` | Any 64-bit Linux, without installing: unpack and run `BugHex/bin/BugHex` |
+
+Each includes its own Java runtime; nothing else needs installing. The installers are not
+signed, so Windows SmartScreen will warn about an unknown publisher the first time: choose
+*More info*, then *Run anyway*. On Linux, BugHex appears in the Games menu; it keeps its settings
+and saved game in `~/.config/bughex`, and on Windows in `%APPDATA%\BugHex`.
+
+To find games on the network, the desktop app uses mDNS (UDP port 5353) like the phones, and a
+host listens on TCP port 47474. The first time you host, Windows asks whether to allow BugHex
+through its firewall: allow it on private networks. If a game isn't found, joining by address
+still works, and `BugHex --check-network` (from a terminal, in the folder with the program)
+reports whether discovery works on this network.
 
 ## How the port was checked
 
@@ -71,6 +102,8 @@ among moves with equal scores. That depends on .NET details, which are ported to
 - **App tests** (Robolectric): a whole game against the computer through the app's screen logic,
   and two copies of the app playing each other over a real TCP connection (moves, resign, rematch,
   disconnection). The tests also render the screens to images, like the ones above.
+- **Desktop tests**: two desktop copies playing over TCP, the wire format as a phone sends it,
+  finding a hosted game by mDNS, and the screens rendered off screen, on Linux and Windows in CI.
 
 The port differs from Mzinga only in ways that don't change its behaviour:
 
@@ -87,28 +120,40 @@ The port differs from Mzinga only in ways that don't change its behaviour:
 |---|---|
 | `engine/` | The Kotlin port of Mzinga's rules engine (`Board`), AI (`GameAI`) and UHP engine. Plain Kotlin, no Android code, usable on its own. |
 | `cli/` | A UHP command-line engine built on the port, for comparing it with Mzinga. |
-| `app/` | The Android app (Jetpack Compose). |
+| `shared/` | Everything the Android and desktop apps have in common (Kotlin Multiplatform with Compose Multiplatform): the game logic, the network protocol and TCP connections, and all the screens. |
+| `app/` | The Android app: Android's service discovery, Bluetooth, permissions and storage around `shared/`. |
+| `desktop/` | The Windows and Linux app: a window, mDNS discovery (JmDNS) and a settings file around `shared/`, plus the installers. |
 | `tools/compare_engines.py` | The side-by-side comparison with Mzinga. |
 | `docs/` | Screenshots and verification logs. |
 | `fastlane/` | App store metadata (description, screenshots, icon), as read by F-Droid. |
 
-### Two-phone protocol
+### Network protocol
 
-Both connections carry the same line-based protocol (see `app/.../net/Protocol.kt`). Moves travel
-in UHP notation, and each phone checks every move it receives with its own copy of the rules, so
-the two boards can't silently drift apart. The host chooses the pieces and colours and, after a
-dropped connection, sends its game again when the other phone reconnects.
+Every connection (TCP between phones and computers, Bluetooth between phones) carries the same
+line-based protocol (see `shared/.../net/Protocol.kt`). Moves travel in UHP notation, and each
+device checks every move it receives with its own copy of the rules, so the two boards can't
+silently drift apart. The host chooses the pieces and colours and, after a dropped connection,
+sends its game again when the other device reconnects. Hosts advertise themselves as DNS-SD
+service `_bughex._tcp` and listen on TCP port 47474 (or any free port if that one is taken).
 
 ## Building
 
 Requirements: JDK 17 or later and the Android SDK with platform 36 (set `ANDROID_HOME`, or
-`sdk.dir` in `local.properties`).
+`sdk.dir` in `local.properties`). The same Gradle build, on Linux or Windows, builds both apps.
 
 ```sh
 ./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :engine:test                # engine tests; add -Pslow for Perft depth 6
 ./gradlew :app:testDebugUnitTest      # app tests; screenshots in app/build/screenshots
+./gradlew :desktop:run                # run the desktop app
+./gradlew :desktop:test               # desktop tests; screenshots in desktop/build/screenshots
+./gradlew :desktop:packageForThisOs   # installers and portable archive for this system, in
+                                      # desktop/build/compose/binaries/main/
 ```
+
+Installers can only be built on the system they are for: the `.msi` and `.zip` on Windows (the
+WiX toolset is downloaded automatically), the `.deb`, `.rpm` and `.tar.gz` on Linux (the `.rpm`
+needs `rpmbuild`, from the `rpm` package). The CI and release workflows build both.
 
 To compare with Mzinga locally (needs the .NET 8 SDK):
 
@@ -124,19 +169,26 @@ python3 tools/compare_engines.py "dotnet Mzinga/src/Mzinga.Engine/bin/Release/ne
 
 Release APKs are signed with a key that is never committed. For a local signed build, copy
 `keystore.properties.example` to `keystore.properties` and fill it in. On GitHub, pushing a tag
-such as `v0.1.0` runs the *Release* workflow, which tests, builds and signs the APK with the key
-stored in the repository's secrets and publishes it as a release (see
-`.github/workflows/release.yml` for the secrets it needs). Without a key, release builds fall
+such as `v0.2.0` runs the *Release* workflow, which tests, builds and signs the APK with the key
+stored in the repository's secrets, builds the Windows and Linux packages, and publishes them all
+as one release with a `SHA256SUMS.txt` file (see `.github/workflows/release.yml` for the secrets it
+needs). The version comes from `versionName` in `app/build.gradle.kts`, for every platform. Without a key, release builds fall
 back to the debug key, which is only suitable for testing.
 
 The store description, screenshots and icon that F-Droid uses are in `fastlane/metadata/android/`.
 
 ## Known limitations
 
-- Two-phone play (over Wi-Fi or Bluetooth) has not yet been tested on real phones. The connection
-  logic has been tested only between two copies of the app on one computer.
-- The UI has so far been checked in renderings from the tests, not on a physical phone.
-- Undo is not available in two-phone games.
+- Games between two phones (over Wi-Fi or Bluetooth) have been played by one user on real phones,
+  but not yet widely tested. Games between a phone and a computer have so far been tested only
+  between copies of the apps on one computer: whether a phone and a computer find each other's
+  games on a real network has not been checked yet.
+- The Windows installer and app have been built and tested only by the CI workflow, not tried on
+  a Windows computer by a person. The Linux packages have been built and the app started, but not
+  installed on a desktop Linux system.
+- The desktop installers are not code-signed.
+- The desktop app has no Bluetooth: computers play over the network.
+- Undo is not available in games between two devices.
 
 Reports from real devices are very welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -164,7 +216,10 @@ The parts that come from Mzinga (the translated engine, its trained AI weights a
 cases) and from the .NET runtime were released under the MIT licence, which is compatible with
 the GPL; their copyright and licence notices are kept. See
 [NOTICE.md](NOTICE.md), [LICENSE-Mzinga.md](LICENSE-Mzinga.md) and
-[LICENSE-dotnet-runtime.txt](LICENSE-dotnet-runtime.txt).
+[LICENSE-dotnet-runtime.txt](LICENSE-dotnet-runtime.txt). The desktop packages also include
+libraries under the Apache License 2.0 (Compose Multiplatform, Skiko, Kotlin, JmDNS) and the MIT
+licence (SLF4J), and a Java runtime under the GPL version 2 with the Classpath Exception; see
+[NOTICE.md](NOTICE.md).
 
 ## Credits
 
