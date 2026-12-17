@@ -70,6 +70,7 @@ compose.desktop {
                 appCategory = "Game"
                 shortcut = true
                 debMaintainer = "sergio.davies@gmail.com"
+                rpmLicenseType = "GPL-3.0-or-later"
             }
             windows {
                 iconFile.set(project.file("icons/bughex.ico"))
