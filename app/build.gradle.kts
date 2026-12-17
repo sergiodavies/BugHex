@@ -73,7 +73,15 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.maxHeapSize = "3g" }
+            all {
+                it.maxHeapSize = "3g"
+                // Robolectric runs offline with the Android framework jar that Gradle downloads
+                // (see robolectricRuntime below), instead of fetching it itself during the tests,
+                // which Gradle can neither cache nor retry.
+                it.dependsOn(copyRobolectricJars)
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", robolectricJarsDir.get().asFile.absolutePath)
+            }
         }
     }
 
@@ -82,6 +90,16 @@ android {
         includeInApk = false
         includeInBundle = false
     }
+}
+
+// The Android framework jar Robolectric runs the tests on: Android 15 (sdk 35, as in the tests'
+// @Config) for Robolectric 4.16.1. Update it together with the Robolectric version; the matching
+// name is in Robolectric's release notes, or in ~/.m2 after one online run.
+val robolectricRuntime: Configuration by configurations.creating
+val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
+val copyRobolectricJars = tasks.register<Sync>("copyRobolectricJars") {
+    from(robolectricRuntime)
+    into(robolectricJarsDir)
 }
 
 kotlin {
@@ -110,6 +128,7 @@ dependencies {
     // UI tests on the JVM (Robolectric with native graphics, so screens can be rendered to images)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")
+    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-13954326-i7")
     testImplementation("androidx.test.ext:junit:1.3.0")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
