@@ -1,0 +1,1 @@
+Fixed: after selecting a piece, tapping a highlighted cell could place it on a neighbouring cell instead, or do nothing.

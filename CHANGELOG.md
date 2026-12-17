@@ -2,6 +2,14 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
+## [0.1.1] - 2026-12-17
+
+- Fixed: after selecting a piece, tapping a highlighted cell could place or move the piece on a
+  neighbouring cell instead, or do nothing.
+- Build and CI maintenance (no other changes to the app).
+
+Not yet tested on real phones: two-phone play (over Wi-Fi or Bluetooth).
+
 ## [0.1.0] - 2026-12-17
 
 First public version, released under the GNU GPL version 3 or later.
