@@ -34,6 +34,9 @@ jobs:
       - name: App tests (Robolectric) and debug APK
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
+      - name: Shared code compiles for the desktop as well
+        run: ./gradlew :shared:compileKotlinDesktop
+
       - name: Upload screenshots from the app tests
         if: always()
         uses: actions/upload-artifact@v7
@@ -55,3 +58,61 @@ jobs:
           path: |
             engine/build/reports/tests/
             app/build/reports/tests/
+
+  desktop:
+    # Windows and Linux builds. Linux packages are built on the oldest supported Ubuntu so that the
+    # .deb's dependencies resolve on older Debian and Ubuntu releases too.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Install the tools for .rpm packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q rpm fakeroot
+
+      - name: Desktop tests (game over TCP, mDNS, screens)
+        run: ./gradlew :desktop:test
+
+      - name: Installers and portable archive
+        run: ./gradlew :desktop:packageForThisOs
+
+      - name: Upload the desktop packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: bughex-desktop-${{ runner.os }}
+          path: |
+            desktop/build/compose/binaries/main/msi/*.msi
+            desktop/build/compose/binaries/main/deb/*.deb
+            desktop/build/compose/binaries/main/rpm/*.rpm
+            desktop/build/compose/binaries/main/archive/*
+
+      - name: Upload screenshots from the desktop tests
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-screenshots-${{ runner.os }}
+          path: desktop/build/screenshots/
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-test-reports-${{ runner.os }}
+          path: desktop/build/reports/tests/
