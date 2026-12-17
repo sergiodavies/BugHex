@@ -69,12 +69,18 @@ fun BoardView(
 
     LaunchedEffect(fitRequest) { autoFit = true }
 
+    // The latest board and targets, for the gesture handlers, which are created once and outlive
+    // recompositions. (Keep data here, not function references: Kotlin treats references to the
+    // same local function as equal, so Compose would keep the stale one.)
+    val latestSnapshot by rememberUpdatedState(snapshot)
+    val latestTargets by rememberUpdatedState(targets)
+
     // Fit the pieces (and the cells the selected piece can reach) into the view.
-    fun computeFit(): Pair<Float, Offset> {
+    fun computeFit(snap: BoardSnapshot, tg: List<Move>): Pair<Float, Offset> {
         if (viewSize.width == 0 || viewSize.height == 0) return Pair(scale, offset)
         val cells = ArrayList<Pair<Int, Int>>()
-        snapshot.stacks.forEach { cells.add(it.q to it.r) }
-        targets.forEach { cells.add(it.destination.q to it.destination.r) }
+        snap.stacks.forEach { cells.add(it.q to it.r) }
+        tg.forEach { cells.add(it.destination.q to it.destination.r) }
         if (cells.isEmpty()) cells.add(0 to 0)
         var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE; var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
         for ((q, r) in cells) {
@@ -89,15 +95,14 @@ fun BoardView(
         return Pair(s, Offset(viewSize.width / 2f - (minX + maxX) / 2f * s, viewSize.height / 2f - (minY + maxY) / 2f * s))
     }
 
-    /** The transform in use: the fitted one while auto-fitting, otherwise the player's. */
-    fun transform(): Pair<Float, Offset> = if (autoFit) computeFit() else Pair(scale, offset)
+    /** The transform in use: the fitted one while auto-fitting, otherwise the player's. Always current. */
+    fun transform(): Pair<Float, Offset> = if (autoFit) computeFit(latestSnapshot, latestTargets) else Pair(scale, offset)
 
-    val currentTransform by rememberUpdatedState(::transform)
     val currentOnTap by rememberUpdatedState(onTap)
     val currentOnLongPress by rememberUpdatedState(onLongPress)
 
     fun toHex(p: Offset): Pair<Int, Int> {
-        val (s, o) = currentTransform()
+        val (s, o) = transform()
         return Hex.fromPoint((p.x - o.x) / s, (p.y - o.y) / s, 1f)
     }
 
@@ -110,7 +115,7 @@ fun BoardView(
                 detectTransformGestures { centroid, pan, zoom, _ ->
                     if (autoFit) {
                         // Take over from the fitted view
-                        val (s, o) = currentTransform()
+                        val (s, o) = transform()
                         scale = s
                         offset = o
                         autoFit = false
