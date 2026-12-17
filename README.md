@@ -43,6 +43,12 @@ Download the APK from the [latest release](https://github.com/sergiodavies/BugHe
 and open it on your phone. Android will ask you to allow installing apps from your browser or
 file manager. Android 8.0 or later is required.
 
+To update, open the new APK the same way: it installs over the old version and keeps your saved
+game. **If the update seems to hang**, Google Play Protect is probably scanning the new version,
+which it does for every new release of an app it doesn't know yet, and some phones don't show
+this while updating. Wait a few minutes, or open the Play Store, tap your profile picture, then
+*Play Protect*, and act on the notice about BugHex there.
+
 ## How the port was checked
 
 The port follows Mzinga commit
