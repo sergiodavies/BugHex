@@ -37,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.random.Random
 
-private val shotDir = File(System.getProperty("bughex.screenshots", "build/screenshots")).apply { mkdirs() }
+private val shotDir = File(System.getProperty("bughex.screenshots") ?: "build/screenshots").apply { mkdirs() }
 
 /**
  * A position from a real game in Mzinga's test files (Board_ValidMovesFromRealGamesTest.csv):
