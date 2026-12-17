@@ -1,0 +1,41 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Game mode
+      options:
+        - Against the computer
+        - Same phone
+        - Two phones over Wi-Fi
+        - Two phones over Bluetooth
+        - Not about a game
+    validations:
+      required: true
+  - type: input
+    id: gamestring
+    attributes:
+      label: Game string (for rules or computer-player problems)
+      description: The position in UHP notation, for example `Base+M;InProgress;White[2];wS1;bG1 -wS1`.
+  - type: input
+    id: device
+    attributes:
+      label: Phone model(s) and Android version(s)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: BugHex version
+      description: Shown in About and licences.
+    validations:
+      required: true

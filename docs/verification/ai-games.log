@@ -1,0 +1,9 @@
+Base: OK  ({'games': 4, 'positions': 168, 'moves_compared': 8083, 'bestmoves': 168, 'undos': 6, 'finished_games': 4})
+Base+M: OK  ({'games': 8, 'positions': 430, 'moves_compared': 21807, 'bestmoves': 430, 'undos': 18, 'finished_games': 8})
+Base+L: OK  ({'games': 12, 'positions': 671, 'moves_compared': 34602, 'bestmoves': 671, 'undos': 34, 'finished_games': 12})
+Base+P: OK  ({'games': 16, 'positions': 1068, 'moves_compared': 52838, 'bestmoves': 1068, 'undos': 59, 'finished_games': 14})
+Base+ML: OK  ({'games': 20, 'positions': 1287, 'moves_compared': 64990, 'bestmoves': 1287, 'undos': 65, 'finished_games': 18})
+Base+MP: OK  ({'games': 24, 'positions': 1474, 'moves_compared': 75883, 'bestmoves': 1474, 'undos': 73, 'finished_games': 22})
+Base+LP: OK  ({'games': 28, 'positions': 1690, 'moves_compared': 88354, 'bestmoves': 1690, 'undos': 82, 'finished_games': 26})
+Base+MLP: OK  ({'games': 32, 'positions': 1903, 'moves_compared': 102476, 'bestmoves': 1903, 'undos': 87, 'finished_games': 30})
+ALL IDENTICAL in 526s: {'games': 32, 'positions': 1903, 'moves_compared': 102476, 'bestmoves': 1903, 'undos': 87, 'finished_games': 30}

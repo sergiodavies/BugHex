@@ -1,0 +1,1 @@
+First public version: games against the computer (four levels), on one phone, or between two phones over Wi-Fi or Bluetooth. Base game plus Mosquito, Ladybug and Pillbug.

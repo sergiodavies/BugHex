@@ -1,0 +1,1 @@
+Hexagonal bug strategy game: play the computer, a friend, or a second phone

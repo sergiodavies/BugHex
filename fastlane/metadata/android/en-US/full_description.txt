@@ -1,0 +1,22 @@
+BugHex is a two-player strategy game played with hexagonal bug tiles, compatible with the board game Hive. It is an Android port of Mzinga by Jon Thysell: Mzinga's rules engine and computer player are translated to Kotlin and checked move by move against the original.
+
+<b>Ways to play</b>
+<ul>
+<li>Against the computer, at four levels of strength</li>
+<li>Two players on one phone</li>
+<li>Two phones over Wi-Fi: the game is found automatically on the local network, or joined by address</li>
+<li>Two phones over Bluetooth, with no network at all</li>
+</ul>
+
+<b>Features</b>
+<ul>
+<li>Base game plus the Mosquito, Ladybug and Pillbug expansions, in any combination</li>
+<li>Pinch to zoom, drag to pan, tap a piece to see where it can go</li>
+<li>Undo, hints, rematch, reconnection after a dropped connection</li>
+<li>Local games are saved automatically</li>
+<li>Light and dark themes, portrait and landscape</li>
+</ul>
+
+No ads, no purchases, no accounts, no tracking. Two-phone games connect the phones directly: there is no server.
+
+Hive is a trademark of Gen42 Games. BugHex is not affiliated with or endorsed by Gen42 Games, or by Jon Thysell or the Mzinga project.

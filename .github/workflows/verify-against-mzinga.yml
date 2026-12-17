@@ -1,0 +1,65 @@
+# Builds the original Mzinga engine and requires the Kotlin port to produce byte-identical
+# UHP output: same legal moves in the same order, same game strings, same AI choices.
+name: Verify against Mzinga
+
+on:
+  workflow_dispatch:
+    inputs:
+      games:
+        description: Games per game type
+        default: "3"
+  pull_request:
+    paths:
+      - "engine/**"
+      - "tools/compare_engines.py"
+
+permissions:
+  contents: read
+
+env:
+  # The Mzinga commit the port follows. Update together with the port.
+  MZINGA_COMMIT: d57e5e903f5ca0e0eb6d7f08b25abea95f49bf2a
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out Mzinga
+        uses: actions/checkout@v4
+        with:
+          repository: jonthysell/Mzinga
+          ref: ${{ env.MZINGA_COMMIT }}
+          path: Mzinga
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build both engines
+        run: |
+          dotnet build Mzinga/src/Mzinga.Engine/Mzinga.Engine.csproj -c Release
+          ./gradlew :cli:installDist
+
+      - name: Random games, AI at depth 2
+        run: >
+          python3 tools/compare_engines.py
+          "dotnet Mzinga/src/Mzinga.Engine/bin/Release/net8.0/MzingaEngine.dll"
+          cli/build/install/cli/bin/cli
+          --games ${{ github.event.inputs.games || '3' }} --plies 60 --depth 2 --every 5
+
+      - name: AI-played games, AI at depth 3
+        run: >
+          python3 tools/compare_engines.py
+          "dotnet Mzinga/src/Mzinga.Engine/bin/Release/net8.0/MzingaEngine.dll"
+          cli/build/install/cli/bin/cli
+          --games ${{ github.event.inputs.games || '3' }} --plies 150 --depth 3 --every 1 --ai-play 0.85 --seed aigames

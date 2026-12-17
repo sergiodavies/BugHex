@@ -1,0 +1,37 @@
+# Notices
+
+BugHex is Copyright (c) 2026 Sergio Davies and is free software, licensed under the
+[GNU General Public License, version 3 or (at your option) any later version](LICENSE).
+Anyone may use, study, change and share it, including commercially, but every copy and every
+modified version that is distributed must be released under the same licence with its complete
+source code.
+
+BugHex contains material from the third-party projects below, released under the MIT licence.
+The MIT licence is compatible with the GPL: that material is part of BugHex under the GPL, and its
+original copyright and licence notices must be kept in every copy.
+
+## Mzinga
+
+- Project: <https://github.com/jonthysell/Mzinga>, commit
+  [`d57e5e9`](https://github.com/jonthysell/Mzinga/commit/d57e5e903f5ca0e0eb6d7f08b25abea95f49bf2a)
+- Licence: MIT, Copyright (c) 2015-2025 Jon Thysell. Full text: [LICENSE-Mzinga.md](LICENSE-Mzinga.md)
+- Used in BugHex:
+  - `engine/src/main/kotlin/**`: a Kotlin translation of Mzinga's rules engine, AI and UHP engine
+    (`Mzinga/Core`, `Mzinga/Core/AI`, `Mzinga/Engine`). Each translated file says so in its header.
+  - `engine/src/main/resources/.../DefaultEngineConfig.xml`: Mzinga's trained AI weights, unchanged.
+  - `engine/src/test/resources/*.csv`: Mzinga's test cases, unchanged.
+
+## .NET runtime
+
+- Project: <https://github.com/dotnet/runtime>, tag `v8.0.0`
+- Licence: MIT, Copyright (c) .NET Foundation and Contributors. Full text:
+  [LICENSE-dotnet-runtime.txt](LICENSE-dotnet-runtime.txt)
+- Used in BugHex: `engine/src/main/kotlin/.../ai/DotNetCompat.kt` translates the introsort and
+  binary search of `ArraySortHelper.cs` and the comparison of `Double.CompareTo`, so that the AI
+  orders moves exactly as Mzinga does.
+
+## Trademarks
+
+Hive is a trademark of Gen42 Games. BugHex is not affiliated with, sponsored or endorsed by
+Gen42 Games, nor by Jon Thysell or the Mzinga project. The bug drawings and the app icon are
+original and do not use Gen42's artwork.
