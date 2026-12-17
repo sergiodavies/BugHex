@@ -6,6 +6,10 @@ Anyone may use, study, change and share it, including commercially, but every co
 modified version that is distributed must be released under the same licence with its complete
 source code.
 
+An additional permission under section 7 of the GPL allows distribution through the Apple App Store
+and similar app stores, provided the complete source code remains available under the GPL: see
+[LICENSE-APP-STORE-EXCEPTION.md](LICENSE-APP-STORE-EXCEPTION.md).
+
 BugHex contains material from the third-party projects below, released under the MIT licence.
 The MIT licence is compatible with the GPL: that material is part of BugHex under the GPL, and its
 original copyright and licence notices must be kept in every copy.

@@ -37,7 +37,9 @@ Performance changes that keep the output identical are welcome.
 ## Licence of contributions
 
 BugHex is licensed under the [GNU General Public License, version 3 or later](LICENSE). By
-submitting a contribution you agree that it is licensed under the same terms and that you have the
-right to submit it. New source files should start with the same header as the existing ones,
+submitting a contribution you agree that it is licensed under the same terms, including the
+additional permission for app stores in
+[LICENSE-APP-STORE-EXCEPTION.md](LICENSE-APP-STORE-EXCEPTION.md), and that you have the right to
+submit it. New source files should start with the same header as the existing ones,
 ending in `SPDX-License-Identifier: GPL-3.0-or-later`. Code translated from Mzinga or other MIT-licensed projects must keep their copyright
 notices; list any new third-party material in [NOTICE.md](NOTICE.md).

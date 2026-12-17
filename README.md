@@ -154,6 +154,12 @@ BugHex is distributed in the hope that it will be useful, but WITHOUT ANY WARRAN
 the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
 Public License for more details.
 
+As an additional permission under section 7 of the GPL, BugHex may also be distributed through the
+Apple App Store and similar app stores, whose terms would otherwise conflict with the GPL, as long
+as the full source code stays available under the GPL. See
+[LICENSE-APP-STORE-EXCEPTION.md](LICENSE-APP-STORE-EXCEPTION.md). This only adds rights: BugHex
+remains free and open source software.
+
 The parts that come from Mzinga (the translated engine, its trained AI weights and its test
 cases) and from the .NET runtime were released under the MIT licence, which is compatible with
 the GPL; their copyright and licence notices are kept. See
