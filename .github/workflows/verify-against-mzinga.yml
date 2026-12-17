@@ -25,25 +25,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check out Mzinga
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: jonthysell/Mzinga
           ref: ${{ env.MZINGA_COMMIT }}
           path: Mzinga
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "8.0.x"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          # The open-source GitHub Actions cache, not the proprietary "enhanced" caching
+          cache-provider: basic
 
       - name: Build both engines
         run: |
