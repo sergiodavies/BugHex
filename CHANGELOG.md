@@ -2,7 +2,7 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-18
 
 - New: BugHex for Windows and Linux, built from the same code as the Android app. It plays against
   the computer, two players on one computer, and network games against another computer or a phone
