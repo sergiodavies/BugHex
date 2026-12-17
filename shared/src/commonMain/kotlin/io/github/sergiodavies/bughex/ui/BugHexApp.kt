@@ -1,0 +1,113 @@
+// Copyright (c) 2026 Sergio Davies
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.sergiodavies.bughex.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import io.github.sergiodavies.bughex.game.GameController
+import io.github.sergiodavies.bughex.game.NetState
+import io.github.sergiodavies.bughex.game.Screen
+import io.github.sergiodavies.bughex.game.Stoppable
+import io.github.sergiodavies.bughex.game.Transport
+import io.github.sergiodavies.bughex.net.LanPeer
+
+/** Which join screen is open (hosting is shown from the controller's network state). */
+private enum class JoinKind { None, Wifi, Bluetooth }
+
+/**
+ * The whole app: home, lobby and game screens, shared by Android and the desktop.
+ *
+ * @param discover starts looking for games on the local network.
+ * @param beforeBluetooth runs before hosting or joining over Bluetooth (Android asks for
+ *   permissions and for Bluetooth to be switched on), then calls `proceed`.
+ */
+@Composable
+fun BugHexApp(
+    game: GameController,
+    discover: ((List<LanPeer>) -> Unit) -> Stoppable,
+    beforeBluetooth: (proceed: () -> Unit) -> Unit = { it() },
+    bluetoothJoinLobby: @Composable (net: NetState?, onJoin: (address: String, name: String) -> Unit, onCancel: () -> Unit) -> Unit = { _, _, _ -> },
+    bluetoothHostExtras: @Composable () -> Unit = {},
+) {
+    val screen by game.screen.collectAsState()
+    val ui by game.ui.collectAsState()
+    val net by game.net.collectAsState()
+    var join by rememberSaveable { mutableStateOf(JoinKind.None) }
+
+    fun proceed(req: StartRequest) {
+        when (req) {
+            is StartRequest.Host -> {
+                if (req.transport == Transport.Wifi) game.hostWifi(req.expansions, req.color) else game.hostBluetooth(req.expansions, req.color)
+                join = JoinKind.None
+                game.openLobby()
+            }
+            is StartRequest.Join -> {
+                game.leaveNetworkGame()
+                join = if (req.transport == Transport.Wifi) JoinKind.Wifi else JoinKind.Bluetooth
+                game.openLobby()
+            }
+            else -> {}
+        }
+    }
+
+    fun start(req: StartRequest) {
+        when (req) {
+            is StartRequest.VsAi -> game.startVsAi(req.expansions, req.humanColor, req.level)
+            is StartRequest.PassAndPlay -> game.startPassAndPlay(req.expansions)
+            is StartRequest.Host, is StartRequest.Join -> {
+                val bt = (req is StartRequest.Host && req.transport == Transport.Bluetooth) ||
+                    (req is StartRequest.Join && req.transport == Transport.Bluetooth)
+                if (bt) beforeBluetooth { proceed(req) } else proceed(req)
+            }
+        }
+    }
+
+    when (screen) {
+        Screen.Home -> HomeScreen(
+            hasSavedGame = game.hasSavedGame,
+            onContinue = { game.resumeSavedGame() },
+            onStart = ::start,
+        )
+
+        Screen.Lobby -> {
+            val leave = { game.leaveNetworkGame(); join = JoinKind.None; game.goHome() }
+            PlatformBackHandler { leave() }
+            val n = net
+            when {
+                join == JoinKind.Wifi -> JoinWifiLobby(n, discover, onJoin = { h, p -> game.joinWifi(h, p) }, onCancel = leave)
+                join == JoinKind.Bluetooth -> bluetoothJoinLobby(n, { a, name -> game.joinBluetooth(a, name) }, leave)
+                n != null && n.isHost -> HostLobby(n, onCancel = leave, onRetry = { game.reconnect() }, bluetoothExtras = bluetoothHostExtras)
+                else -> LaunchedEffect(Unit) { game.goHome() }
+            }
+        }
+
+        Screen.Game -> {
+            GameScreen(
+                ui = ui,
+                net = net,
+                actions = GameActions(
+                    onHex = game::onHexTapped,
+                    onHandPiece = game::onHandPieceTapped,
+                    onPass = game::pass,
+                    onUndo = game::undo,
+                    onHint = game::hint,
+                    onResign = game::resign,
+                    onHome = {
+                        join = JoinKind.None
+                        game.leaveNetworkGame() // a game between two devices ends when this one leaves it
+                        game.goHome()
+                    },
+                    onRematch = game::rematch,
+                    onReconnect = game::reconnect,
+                    onMessageShown = game::consumeMessage,
+                ),
+            )
+        }
+    }
+}

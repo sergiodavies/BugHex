@@ -3,7 +3,6 @@
 
 package io.github.sergiodavies.bughex.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -92,7 +91,7 @@ fun GameScreen(ui: GameUi, net: NetState?, actions: GameActions) {
         if (ui.mode == GameMode.Network && net?.status == NetState.Status.Connected && !snap.gameOver && ui.resignedColor == null) confirmLeave = true
         else actions.onHome()
     }
-    BackHandler { leave() }
+    PlatformBackHandler { leave() }
     var gameOverDismissed by remember(snap.gameString, ui.resignedColor) { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val dark = isSystemInDarkTheme()
@@ -104,7 +103,7 @@ fun GameScreen(ui: GameUi, net: NetState?, actions: GameActions) {
         }
     }
 
-    // Bottom tray: the player on this phone (White in same-phone games)
+    // Bottom tray: the player on this device (White in same-device games)
     val bottomColor = if (ui.mode == GameMode.PassAndPlay) PlayerColor.White else ui.localColors.first()
     val topColor = 1 - bottomColor
 
@@ -137,7 +136,7 @@ fun GameScreen(ui: GameUi, net: NetState?, actions: GameActions) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             when (net.status) {
-                                NetState.Status.Waiting -> "Waiting for the other phone to reconnect…"
+                                NetState.Status.Waiting -> "Waiting for ${LocalAppInfo.current.words.otherDevice} to reconnect…"
                                 NetState.Status.Connecting -> "Reconnecting…"
                                 else -> net.error ?: "Connection lost."
                             },
@@ -211,7 +210,7 @@ fun GameScreen(ui: GameUi, net: NetState?, actions: GameActions) {
             confirmButton = { TextButton(onClick = { confirmLeave = false; actions.onHome() }) { Text("Leave") } },
             dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("Keep playing") } },
             title = { Text("Leave this game?") },
-            text = { Text("The connection to the other phone will close.") },
+            text = { Text("The connection to ${LocalAppInfo.current.words.otherDevice} will close.") },
         )
     }
 

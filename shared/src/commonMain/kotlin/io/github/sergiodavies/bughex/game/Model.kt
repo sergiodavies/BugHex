@@ -16,7 +16,7 @@ enum class GameMode { VsAi, PassAndPlay, Network }
 
 /**
  * AI strength. Mzinga's AI is searched either to a fixed depth (in plies) or for a fixed time;
- * time-limited levels go as deep as the phone manages, so they get stronger on faster phones.
+ * time-limited levels go as deep as the device manages, so they get stronger on faster devices.
  */
 enum class AiLevel(val label: String, val depth: Int, val timeMillis: Long) {
     Easy("Easy", 1, 0),

@@ -3,16 +3,13 @@
 
 package io.github.sergiodavies.bughex.ui
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.ColorScheme
 
 private val Light = lightColorScheme(
     primary = Color(0xFF2E6B4F),
@@ -31,10 +28,17 @@ private val Dark = darkColorScheme(
 @Composable
 fun BugHexTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
-    val scheme = when {
-        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(LocalContext.current) else dynamicLightColorScheme(LocalContext.current)
-        dark -> Dark
-        else -> Light
-    }
+    val scheme = platformColorScheme(dark) ?: if (dark) Dark else Light
     MaterialTheme(colorScheme = scheme, content = content)
 }
+
+/** The system's own colors where the platform has them (Material You on Android 12+), else null. */
+@Composable
+internal expect fun platformColorScheme(dark: Boolean): ColorScheme?
+
+/**
+ * Handles the system back action: the back gesture or button on Android, the Escape key on the desktop.
+ * The most recently composed enabled handler wins.
+ */
+@Composable
+expect fun PlatformBackHandler(enabled: Boolean = true, onBack: () -> Unit)

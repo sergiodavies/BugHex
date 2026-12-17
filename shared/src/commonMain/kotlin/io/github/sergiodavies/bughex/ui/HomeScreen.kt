@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -37,7 +39,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.sergiodavies.bughex.BuildConfig
 import io.github.sergiodavies.bughex.engine.BugType
 import io.github.sergiodavies.bughex.engine.PieceName
 import io.github.sergiodavies.bughex.engine.PlayerColor
@@ -69,10 +70,15 @@ fun HomeScreen(hasSavedGame: Boolean, onContinue: () -> Unit, onStart: (StartReq
     var showAbout by rememberSaveable { mutableStateOf(false) }
 
     val expansions = Expansions(mosquito, ladybug, pillbug)
+    val info = LocalAppInfo.current
+    val w = info.words
+    if (!info.bluetooth) transport = Transport.Wifi
 
     Column(
         Modifier
             .fillMaxSize()
+            .wrapContentWidth(Alignment.CenterHorizontally)
+            .widthIn(max = 640.dp)
             .systemBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
@@ -98,7 +104,7 @@ fun HomeScreen(hasSavedGame: Boolean, onContinue: () -> Unit, onStart: (StartReq
         Text("New game", style = MaterialTheme.typography.titleLarge)
 
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val options = listOf(HomeMode.VsAi to "vs Computer", HomeMode.PassAndPlay to "Same phone", HomeMode.TwoPhones to "Two phones")
+            val options = listOf(HomeMode.VsAi to "vs Computer", HomeMode.PassAndPlay to w.sameDeviceTab, HomeMode.TwoPhones to w.networkTab)
             options.forEachIndexed { i, (m, label) ->
                 SegmentedButton(selected = mode == m, onClick = { mode = m }, shape = SegmentedButtonDefaults.itemShape(i, options.size)) { Text(label) }
             }
@@ -140,21 +146,23 @@ fun HomeScreen(hasSavedGame: Boolean, onContinue: () -> Unit, onStart: (StartReq
                 }, modifier = Modifier.fillMaxWidth()) { Text("Start") }
             }
             HomeMode.PassAndPlay -> {
-                Text("Two players take turns on this phone.", style = MaterialTheme.typography.bodyMedium)
+                Text("Two players take turns on ${w.thisDevice}.", style = MaterialTheme.typography.bodyMedium)
                 Button(onClick = { onStart(StartRequest.PassAndPlay(expansions)) }, modifier = Modifier.fillMaxWidth()) { Text("Start") }
             }
             HomeMode.TwoPhones -> {
-                Text("Connect through", style = MaterialTheme.typography.titleSmall)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    SegmentedButton(transport == Transport.Wifi, { transport = Transport.Wifi }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Wi-Fi") }
-                    SegmentedButton(transport == Transport.Bluetooth, { transport = Transport.Bluetooth }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Bluetooth") }
+                if (info.bluetooth) {
+                    Text("Connect through", style = MaterialTheme.typography.titleSmall)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        SegmentedButton(transport == Transport.Wifi, { transport = Transport.Wifi }, SegmentedButtonDefaults.itemShape(0, 2)) { Text(w.lanName) }
+                        SegmentedButton(transport == Transport.Bluetooth, { transport = Transport.Bluetooth }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Bluetooth") }
+                    }
                 }
                 Text(
-                    if (transport == Transport.Wifi) "Both phones on the same network. No internet or account needed."
-                    else "Works anywhere, without a network. Keep the phones within a few metres.",
+                    if (transport == Transport.Wifi) "Both ${w.devices} on the same network. No internet or account needed."
+                    else "Works anywhere, without a network. Keep the ${w.devices} within a few metres.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text("One phone hosts and picks the pieces; the other joins.", style = MaterialTheme.typography.bodyMedium)
+                Text("One ${w.devices.removeSuffix("s")} hosts and picks the pieces; the other joins.", style = MaterialTheme.typography.bodyMedium)
                 Text("Host plays", style = MaterialTheme.typography.titleSmall)
                 ColorChoiceRow(colorChoice) { colorChoice = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -188,15 +196,16 @@ fun BugIcon(bugType: Int) {
 @Composable
 private fun AboutDialog(onDismiss: () -> Unit) {
     val uriHandler = LocalUriHandler.current
+    val info = LocalAppInfo.current
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
         title = { Text("About BugHex") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Version ${BuildConfig.VERSION_NAME}")
-                Text("Free and open source. No ads, no purchases, no accounts, no data collection. Two-phone games connect the phones directly, with no server.")
-                Text("An Android port of Mzinga by Jon Thysell: the rules engine and computer player are translated to Kotlin and checked move by move against the original.")
+                Text("Version ${info.version}")
+                Text("Free and open source. No ads, no purchases, no accounts, no data collection. Games between two ${info.words.devices} connect them directly, with no server.")
+                Text(info.portDescription)
                 TextButton(onClick = { uriHandler.openUri(REPO_URL) }) { Text("Source code: $REPO_URL") }
                 Text("Licence", fontWeight = FontWeight.Bold)
                 Text("BugHex is Copyright (c) 2026 Sergio Davies. It is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.")
@@ -208,6 +217,10 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 Text(MZINGA_LICENSE, style = MaterialTheme.typography.bodySmall)
                 Text(".NET runtime (sorting routines used by the AI):", style = MaterialTheme.typography.labelLarge)
                 Text(DOTNET_LICENSE, style = MaterialTheme.typography.bodySmall)
+                for ((name, licence) in info.extraLicences) {
+                    Text(name, style = MaterialTheme.typography.labelLarge)
+                    Text(licence, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
     )

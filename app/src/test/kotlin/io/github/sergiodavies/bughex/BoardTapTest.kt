@@ -36,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 class BoardTapTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
-    private val vm get() = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+    private val vm get() = ViewModelProvider(rule.activity)[GameViewModel::class.java].game
 
     @Test fun tappingADrawnTargetPlacesThePieceThere() {
         val gs = "Base+MLP;InProgress;White[3];wS1;bA1 wS1/;wA1 wS1\\;bA2 bA1-"
