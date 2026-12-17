@@ -63,6 +63,11 @@ android {
         resources {
             excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/*.kotlin_module")
         }
+        jniLibs {
+            // From androidx.graphics (used by Compose), and already stripped upstream. Without the
+            // NDK the build can't strip it again and says so on every build; keep it as it is.
+            keepDebugSymbols += "**/libandroidx.graphics.path.so"
+        }
     }
 
     testOptions {
