@@ -13,3 +13,6 @@ First public version, released under the GNU GPL version 3 or later.
 - Two-phone games over Wi-Fi (found automatically, or joined by address) and over Bluetooth.
 - Undo, hint, resign, rematch, reconnection, and automatic saving of local games.
 - Light and dark themes, portrait and landscape layouts.
+
+Not yet tested on real phones: two-phone play (over Wi-Fi or Bluetooth). The connection logic has
+been tested only between two copies of the app on one computer.

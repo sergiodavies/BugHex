@@ -127,8 +127,8 @@ The store description, screenshots and icon that F-Droid uses are in `fastlane/m
 
 ## Known limitations
 
-- Bluetooth play and finding Wi-Fi games automatically have not yet been tested on real phones.
-  Joining a Wi-Fi game by address does not depend on automatic discovery.
+- Two-phone play (over Wi-Fi or Bluetooth) has not yet been tested on real phones. The connection
+  logic has been tested only between two copies of the app on one computer.
 - The UI has so far been checked in renderings from the tests, not on a physical phone.
 - Undo is not available in two-phone games.
 
