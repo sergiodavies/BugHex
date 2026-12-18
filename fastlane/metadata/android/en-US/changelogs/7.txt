@@ -1,0 +1,1 @@
+New: Reorder on the join screen, to put your hosts in any order.

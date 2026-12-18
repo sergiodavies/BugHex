@@ -1,0 +1,1 @@
+New: Your hosts and Recent on the join screen, to join hosts by address with one tap, e.g. over a VPN such as ZeroTier, where phones cannot find games by themselves.
