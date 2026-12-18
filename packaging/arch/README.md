@@ -52,19 +52,22 @@ folder, and doesn't need the Android SDK.
 
 ## Publishing on the AUR
 
-For each package (`bughex`, `bughex-bin`), after the GitHub release exists:
+The *AUR* workflow publishes `bughex` and `bughex-bin` to the AUR: the Release workflow runs it
+after each release, and it can be run by hand for an existing one (Actions > AUR > Run workflow,
+or `gh workflow run aur.yml -f version=0.2.1`). It generates `.SRCINFO` with `makepkg` in an Arch
+Linux container and pushes with an SSH key. It does nothing until it is set up:
+
+1. Make an account on <https://aur.archlinux.org> and an SSH key just for this:
+   `ssh-keygen -t ed25519 -N '' -C bughex-aur -f ~/.ssh/aur_bughex`
+2. Put the public key (`~/.ssh/aur_bughex.pub`) in the AUR account: *My Account > SSH Public Key*.
+3. In the GitHub repository, *Settings > Secrets and variables > Actions*: the secret
+   `AUR_SSH_PRIVATE_KEY` with the contents of `~/.ssh/aur_bughex`, and the variables
+   `AUR_AUTHOR_NAME` and `AUR_AUTHOR_EMAIL` for the AUR commits.
+
+The first push creates the packages on the AUR (if the names are still free), with your account
+as maintainer. Then install with any AUR helper, or by hand:
 
 ```sh
-git clone ssh://aur@aur.archlinux.org/bughex.git aur-bughex     # empty the first time
-cp packaging/arch/bughex/{PKGBUILD,bughex.sh,bughex.desktop} aur-bughex/
-cd aur-bughex
-updpkgsums
-makepkg --printsrcinfo > .SRCINFO
-makepkg -si                     # check it builds and runs
-git add PKGBUILD .SRCINFO bughex.sh bughex.desktop
-git commit -m "bughex 0.2.0"
-git push
+git clone https://aur.archlinux.org/bughex.git
+cd bughex && makepkg -si           # later: git pull && makepkg -si
 ```
-
-For a new version, copy the PKGBUILDs from that release's `-arch-pkgbuilds.tar.gz` (or change
-`pkgver`, set `pkgrel=1` and run `updpkgsums`), then regenerate `.SRCINFO`, commit and push.

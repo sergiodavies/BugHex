@@ -6,6 +6,8 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
 
 - Branches `pkgbuild-bughex` and `pkgbuild-bughex-bin` hold just the PKGBUILD of the latest release,
   for `git clone`, then `git pull && makepkg -si`, as with the AUR.
+- The *AUR* workflow publishes `bughex` and `bughex-bin` to the AUR at each release, once an AUR
+  SSH key is set up (see `packaging/arch/README.md`).
 
 ## [0.2.1] - 2026-12-18
 

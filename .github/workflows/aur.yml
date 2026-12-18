@@ -1,0 +1,77 @@
+# Publishes the Arch Linux packages bughex and bughex-bin to the AUR from a release's
+# BugHex-<version>-arch-pkgbuilds.tar.gz. The Release workflow calls it after publishing; it can
+# also be run by hand (Actions > AUR > Run workflow) for an existing release.
+#
+# Needs, in the repository settings (Settings > Secrets and variables > Actions):
+#   secret   AUR_SSH_PRIVATE_KEY  private half of an SSH key whose public half is in your AUR
+#                                 account (My Account > SSH Public Key)
+#   variable AUR_AUTHOR_NAME      name for the AUR commits
+#   variable AUR_AUTHOR_EMAIL     email for the AUR commits
+# Without the secret the job does nothing.
+name: AUR
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+    secrets:
+      AUR_SSH_PRIVATE_KEY:
+        required: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.2.1)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      HAS_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY != '' }}
+      AUR_AUTHOR_NAME: ${{ vars.AUR_AUTHOR_NAME }}
+      AUR_AUTHOR_EMAIL: ${{ vars.AUR_AUTHOR_EMAIL }}
+    steps:
+      - name: Skip without an AUR key
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::AUR_SSH_PRIVATE_KEY is not set, so nothing was published to the AUR."
+
+      - name: Tools
+        if: env.HAS_KEY == 'true'
+        run: |
+          pacman -Syu --noconfirm --needed git openssh
+          useradd -m builder
+
+      - uses: actions/checkout@v7
+        if: env.HAS_KEY == 'true'
+
+      - name: SSH key for the AUR
+        if: env.HAS_KEY == 'true'
+        env:
+          KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+          ssh-keyscan -t ed25519,rsa aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null
+          printf 'Host aur.archlinux.org\n  User aur\n  IdentityFile ~/.ssh/aur\n  IdentitiesOnly yes\n' > ~/.ssh/config
+
+      - name: Download the release's PKGBUILDs
+        if: env.HAS_KEY == 'true'
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          v="${INPUT_VERSION#v}"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          curl -fsSL -o pkgbuilds.tar.gz \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${v}/BugHex-${v}-arch-pkgbuilds.tar.gz"
+
+      - name: Publish bughex and bughex-bin
+        if: env.HAS_KEY == 'true'
+        run: |
+          git config --global --add safe.directory '*'
+          tools/publish_aur.sh "$VERSION" pkgbuilds.tar.gz

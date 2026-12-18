@@ -156,3 +156,11 @@ jobs:
         run: |
           v="${GITHUB_REF_NAME#v}"
           tools/update_pkgbuild_branches.sh "$v" "dist/BugHex-$v-arch-pkgbuilds.tar.gz"
+
+  aur:
+    needs: publish
+    uses: ./.github/workflows/aur.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
