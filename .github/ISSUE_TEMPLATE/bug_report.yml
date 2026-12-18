@@ -16,7 +16,7 @@ body:
       options:
         - Against the computer
         - Same phone
-        - Two phones over Wi-Fi
+        - Two devices over Wi-Fi or the local network (phone or computer)
         - Two phones over Bluetooth
         - Not about a game
     validations:

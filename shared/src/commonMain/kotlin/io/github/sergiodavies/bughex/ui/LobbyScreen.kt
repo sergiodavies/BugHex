@@ -40,7 +40,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.sergiodavies.bughex.game.NetState
 import io.github.sergiodavies.bughex.game.Transport
-import io.github.sergiodavies.bughex.game.DeviceWords
 import io.github.sergiodavies.bughex.game.Stoppable
 import io.github.sergiodavies.bughex.net.DEFAULT_PORT
 import io.github.sergiodavies.bughex.net.LanAddresses
@@ -63,10 +62,7 @@ fun HostLobby(net: NetState, onCancel: () -> Unit, onRetry: () -> Unit, bluetoot
             }
         }
         if (net.transport == Transport.Wifi) {
-            Text(
-                if (w == DeviceWords.Phone) "On the other phone choose Two phones → Wi-Fi → Join a game. This game should appear in its list."
-                else "On the other device choose Join a game (on a phone: Two phones → Wi-Fi → Join a game; on a computer: Network → Join a game). This game should appear in its list.",
-            )
+            Text("On the other device choose Two devices → Join a game (on a phone, pick Wi-Fi first). This game should appear in its list.")
             if (net.hostAddresses.isNotEmpty()) {
                 Text("If it doesn't, join by address:", fontWeight = FontWeight.Bold)
                 // The address on this device's main network first; the others may suit a device
@@ -80,7 +76,7 @@ fun HostLobby(net: NetState, onCancel: () -> Unit, onRetry: () -> Unit, bluetoot
                 Text("${w.thisDevice.replaceFirstChar { it.uppercase() }} doesn't seem to be on a network.", color = MaterialTheme.colorScheme.error)
             }
         } else {
-            Text("On the other phone choose Two phones → Bluetooth → Join a game, and pick “${net.hostAddresses.firstOrNull() ?: "this phone"}”.")
+            Text("On the other phone choose Two devices → Bluetooth → Join a game, and pick “${net.hostAddresses.firstOrNull() ?: "this phone"}”.")
             bluetoothExtras()
         }
         net.error?.let {

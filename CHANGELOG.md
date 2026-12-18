@@ -17,7 +17,9 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
 - The game logic and screens moved into a module shared by both apps. The Android app looks and
   behaves as before (its tests' screenshots are unchanged apart from the wording below), and keeps
   saved games.
-- Wording: the About box now speaks of "games between two phones" rather than "two-phone games".
+- Wording: the network game option is now called "Two devices" (it was "Two phones" on Android and
+  "Network" on computers), since the other device may be a phone or a computer; the screens speak of
+  "the other device" accordingly.
 - Releases now include a `SHA256SUMS.txt` file for all packages, instead of one checksum file per
   APK.
 

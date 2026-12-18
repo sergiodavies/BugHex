@@ -31,8 +31,8 @@ Jon Thysell or the Mzinga project.*
   two moves ahead, or thinking for about 2 or 8 seconds a move. It runs in the background on
   several cores, like Mzinga's own engine.
 - **Same device**: two players take turns.
-- **Two phones over Wi-Fi**: the hosting phone advertises the game on the local network and the
-  other phone picks it from a list, or types the host's address and port (this also works over a
+- **Two devices over Wi-Fi**: the host advertises the game on the local network and the other
+  device picks it from a list, or types the host's address and port (this also works over a
   VPN). No internet connection is needed.
 - **Two phones over Bluetooth**: works anywhere, without a network.
 - **Computers too**: the Windows and Linux app plays the same network games, against another

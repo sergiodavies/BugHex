@@ -73,7 +73,7 @@ class DesktopUiTest {
         rule.onNodeWithText("Same computer").assertExists()
         shot("desktop-01-home")
 
-        rule.onNodeWithText("Network").performClick()
+        rule.onNodeWithText("Two devices").performClick()
         rule.onNodeWithText("Host a game").assertExists()
         assertEquals(0, rule.onAllNodesWithText("Bluetooth").fetchSemanticsNodes().size) // no Bluetooth on computers
         shot("desktop-02-network")

@@ -235,8 +235,8 @@ class AppTest {
 
     @Test
     fun twoPhonesScreens() {
-        rule.onNodeWithText("Two phones").performClick()
-        shot("10-two-phones")
+        rule.onNodeWithText("Two devices").performClick()
+        shot("10-two-devices")
     }
 }
 

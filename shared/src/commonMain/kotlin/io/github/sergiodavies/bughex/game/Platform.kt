@@ -46,8 +46,9 @@ data class DeviceWords(
     val lanName: String,
 ) {
     companion object {
-        val Phone = DeviceWords("this phone", "the other phone", "phones", "Same phone", "Two phones", "Wi-Fi")
-        val Computer = DeviceWords("this computer", "the other device", "devices", "Same computer", "Network", "Local network")
+        // The other device in a network game may be a phone or a computer, so it's "the other device" on both.
+        val Phone = DeviceWords("this phone", "the other device", "devices", "Same phone", "Two devices", "Wi-Fi")
+        val Computer = DeviceWords("this computer", "the other device", "devices", "Same computer", "Two devices", "Local network")
     }
 }
 
