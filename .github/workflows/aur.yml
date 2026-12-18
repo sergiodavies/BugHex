@@ -54,11 +54,19 @@ jobs:
         if: env.HAS_KEY == 'true'
         env:
           KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        # In a container job $HOME is /github/home, but ssh looks for ~/.ssh in root's home from
+        # /etc/passwd, so it would never see files put in ~/.ssh. The key and the known host go in a
+        # folder of their own, given to ssh explicitly through GIT_SSH_COMMAND.
         run: |
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
-          ssh-keyscan -t ed25519,rsa aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null
-          printf 'Host aur.archlinux.org\n  User aur\n  IdentityFile ~/.ssh/aur\n  IdentitiesOnly yes\n' > ~/.ssh/config
+          d=/tmp/aur-ssh
+          mkdir -p "$d" && chmod 700 "$d"
+          printf '%s\n' "$KEY" > "$d/key" && chmod 600 "$d/key"
+          ssh-keyscan -t ed25519 aur.archlinux.org > "$d/known_hosts"
+          if ! grep -q 'aur.archlinux.org ssh-ed25519' "$d/known_hosts"; then
+            echo "::error::Couldn't get the AUR's SSH host key"; exit 1
+          fi
+          ssh-keygen -lf "$d/known_hosts"   # the fingerprint, to compare with the one on aur.archlinux.org
+          echo "GIT_SSH_COMMAND=ssh -i $d/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$d/known_hosts -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
 
       - name: Download the release's PKGBUILDs
         if: env.HAS_KEY == 'true'

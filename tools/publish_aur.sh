@@ -39,8 +39,12 @@ srcinfo() {
 for pkg in bughex bughex-bin; do
   work=$(mktemp -d)
   chmod 755 "$work"
-  # A package that doesn't exist yet clones as an empty repository; the first push creates it
-  git clone -q "$base/$pkg.git" "$work" 2>/dev/null || { git init -q "$work"; git -C "$work" remote add origin "$base/$pkg.git"; }
+  # A package that doesn't exist yet clones as an empty repository (the first push creates it), so a
+  # failed clone means no access: stop here rather than push into nothing
+  if ! git clone -q "$base/$pkg.git" "$work"; then
+    echo "Couldn't clone $base/$pkg.git: check the AUR SSH key and the host key" >&2
+    exit 1
+  fi
   git -C "$work" checkout -q -B master
 
   find "$work" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
