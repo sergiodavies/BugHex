@@ -44,6 +44,7 @@ import io.github.sergiodavies.bughex.engine.PieceName
 import io.github.sergiodavies.bughex.engine.PlayerColor
 import io.github.sergiodavies.bughex.game.AiLevel
 import io.github.sergiodavies.bughex.game.Expansions
+import io.github.sergiodavies.bughex.game.SavedGame
 import io.github.sergiodavies.bughex.game.HostColorChoice
 import io.github.sergiodavies.bughex.game.Transport
 import kotlin.random.Random
@@ -59,7 +60,13 @@ sealed class StartRequest {
 }
 
 @Composable
-fun HomeScreen(hasSavedGame: Boolean, onContinue: () -> Unit, onStart: (StartRequest) -> Unit) {
+fun HomeScreen(
+    latestGame: SavedGame?,
+    savedCount: Int,
+    onContinue: () -> Unit,
+    onSavedGames: () -> Unit,
+    onStart: (StartRequest) -> Unit,
+) {
     var mode by rememberSaveable { mutableStateOf(HomeMode.VsAi) }
     var mosquito by rememberSaveable { mutableStateOf(true) }
     var ladybug by rememberSaveable { mutableStateOf(true) }
@@ -97,8 +104,13 @@ fun HomeScreen(hasSavedGame: Boolean, onContinue: () -> Unit, onStart: (StartReq
             }
         }
 
-        if (hasSavedGame) {
-            Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) { Text("Continue game") }
+        if (latestGame != null) {
+            Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+                Text(continueLabel(latestGame, LocalAppInfo.current.words), maxLines = 2)
+            }
+            OutlinedButton(onClick = onSavedGames, modifier = Modifier.fillMaxWidth()) {
+                Text(if (savedCount == 1) "Saved games (1)" else "Saved games ($savedCount)")
+            }
         }
 
         Text("New game", style = MaterialTheme.typography.titleLarge)

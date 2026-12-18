@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
-enum class Screen { Home, Lobby, Game }
+enum class Screen { Home, SavedGames, Lobby, Game }
 
 enum class Transport { Wifi, Bluetooth }
 
@@ -79,8 +79,20 @@ data class GameUi(
  */
 class GameController(private val scope: CoroutineScope, private val platform: GamePlatform) {
 
-    private val prefs = platform.store
     private val words get() = platform.words
+
+    private val saves = SavedGames(platform.store)
+    private val _savedGames = MutableStateFlow(saves.list())
+
+    /** Games that can be resumed, most recently played first. */
+    val savedGames: StateFlow<List<SavedGame>> = _savedGames.asStateFlow()
+
+    /** Id under which the current game is saved (shared with the other device in a network game). */
+    private var gameId: String = SavedGame.newId()
+    private var gameCreated: Long = System.currentTimeMillis()
+
+    /** Guest: this session already sent its longer copy of the game (SYNC), so the host's next START is final. */
+    private var syncSent = false
 
     private val engineConfig: EngineConfig by lazy { EngineConfig.loadDefault() }
 
@@ -105,7 +117,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     private var lanHost: TcpHost? = null
     private var btHost: Stoppable? = null
 
-    val hasSavedGame: Boolean get() = prefs.getString(KEY_GAME) != null
+    val hasSavedGame: Boolean get() = _savedGames.value.isNotEmpty()
 
     val bluetoothAvailable: Boolean get() = platform.bluetooth != null
 
@@ -123,12 +135,53 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         startLocal(Board(expansions.gameType), GameMode.PassAndPlay, setOf(PlayerColor.White, PlayerColor.Black), AiLevel.Medium)
     }
 
-    fun resumeSavedGame(): Boolean {
-        val gameString = prefs.getString(KEY_GAME) ?: return false
-        val mode = runCatching { GameMode.valueOf(prefs.getString(KEY_MODE)!!) }.getOrDefault(GameMode.PassAndPlay)
-        val level = runCatching { AiLevel.valueOf(prefs.getString(KEY_LEVEL)!!) }.getOrDefault(AiLevel.Medium)
-        val human = prefs.getInt(KEY_HUMAN, PlayerColor.White)
-        return loadGame(gameString, mode, human, level).also { ok -> if (!ok) prefs.remove(KEY_GAME) }
+    /** Resumes the most recently played saved game. */
+    fun resumeSavedGame(): Boolean = _savedGames.value.firstOrNull()?.let { resume(it.id) } ?: false
+
+    /**
+     * Resumes a saved game. Local games open at once. A network game is hosted again by the device
+     * that hosted it (it waits in the lobby for the other device), and the guest reconnects to the
+     * address it last used; the two devices then agree on the most advanced copy (see [onNetMessage]).
+     * Returns false if the game can't be read (it is then deleted).
+     */
+    fun resume(id: String): Boolean {
+        val saved = saves.get(id) ?: return false
+        val restored = Board.tryParseGameString(saved.gameString)
+        if (restored == null) {
+            deleteSaved(id)
+            return false
+        }
+        when {
+            saved.mode != GameMode.Network -> {
+                leaveNetworkGame()
+                val colors = if (saved.mode == GameMode.VsAi) saved.localColors.take(1).toSet() else setOf(PlayerColor.White, PlayerColor.Black)
+                startLocal(restored, saved.mode, colors, saved.aiLevel, id = saved.id, created = saved.created)
+            }
+            saved.isHost -> {
+                leaveNetworkGame()
+                hostColor = saved.localColors.first()
+                useGame(restored, GameMode.Network, setOf(hostColor), saved.id, saved.created)
+                if (saved.transport == Transport.Bluetooth) startBluetoothHost() else startWifiHost()
+                _screen.value = Screen.Lobby
+            }
+            else -> {
+                val address = saved.lastAddress ?: return false
+                if (saved.transport == Transport.Bluetooth) joinBluetooth(address, saved.peerName ?: address)
+                else joinWifi(address, saved.lastPort)
+                _screen.value = Screen.Lobby
+            }
+        }
+        return true
+    }
+
+    fun deleteSaved(id: String) {
+        saves.delete(id)
+        _savedGames.value = saves.list()
+    }
+
+    fun openSavedGames() {
+        _savedGames.value = saves.list()
+        _screen.value = Screen.SavedGames
     }
 
     /** Opens a game from a UHP GameString (checked move by move). Returns false if it isn't a legal game. */
@@ -143,18 +196,30 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         return true
     }
 
-    private fun startLocal(newBoard: Board, mode: GameMode, localColors: Set<Int>, level: AiLevel) {
-        cancelAi()
-        board = newBoard
+    private fun startLocal(
+        newBoard: Board, mode: GameMode, localColors: Set<Int>, level: AiLevel,
+        id: String = SavedGame.newId(), created: Long = System.currentTimeMillis(),
+    ) {
+        useGame(newBoard, mode, localColors, id, created, level)
         ai = if (mode == GameMode.VsAi) engineConfig.getGameAI(board.gameType) else null
-        _ui.value = GameUi(BoardSnapshot.of(board), mode, localColors, aiLevel = level)
         _screen.value = Screen.Game
         save()
         maybeStartAi()
     }
 
+    /** Makes [newBoard] the current game, saved under [id]. */
+    private fun useGame(newBoard: Board, mode: GameMode, localColors: Set<Int>, id: String, created: Long, level: AiLevel = AiLevel.Medium) {
+        cancelAi()
+        board = newBoard
+        ai = null
+        gameId = id
+        gameCreated = created
+        _ui.value = GameUi(BoardSnapshot.of(board), mode, localColors, aiLevel = level)
+    }
+
     fun goHome() {
         cancelAi()
+        _savedGames.value = saves.list()
         _screen.value = Screen.Home
     }
 
@@ -254,7 +319,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         cancelAi()
         if (state.mode == GameMode.Network) connection?.send(Message.Resign)
         _ui.update { it.copy(resignedColor = color, aiThinking = false, selected = null, targets = emptyList()) }
-        prefs.remove(KEY_GAME)
+        save()
     }
 
     /** Asks the AI for a suggestion for the player to move (not shown in network games). */
@@ -331,20 +396,35 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
 
     // region Saving
 
+    /** Saves the current game after every move; a finished or resigned game is removed instead. */
     private fun save() {
         val state = _ui.value
-        if (state.mode == GameMode.Network || board.gameIsOver) {
-            if (board.gameIsOver) prefs.remove(KEY_GAME)
+        if (board.gameIsOver || state.resignedColor != null) {
+            deleteSaved(gameId)
             return
         }
-        prefs.put(
-            mapOf(
-                KEY_GAME to board.getGameString(),
-                KEY_MODE to state.mode.name,
-                KEY_LEVEL to state.aiLevel.name,
-                KEY_HUMAN to (state.localColors.firstOrNull() ?: PlayerColor.White),
+        val n = _net.value
+        if (state.mode == GameMode.Network && n == null) return
+        val now = System.currentTimeMillis()
+        val old = saves.get(gameId)
+        saves.put(
+            SavedGame(
+                id = gameId,
+                mode = state.mode,
+                gameString = board.getGameString(),
+                localColors = state.localColors,
+                aiLevel = state.aiLevel,
+                created = gameCreated,
+                updated = now,
+                transport = n?.transport ?: Transport.Wifi,
+                isHost = n?.isHost ?: false,
+                // Keep what was known before if this connection doesn't say (e.g. a host's peer name)
+                peerName = n?.peerName ?: old?.peerName,
+                lastAddress = n?.lastAddress ?: old?.lastAddress,
+                lastPort = n?.lastPort?.takeIf { it > 0 } ?: old?.lastPort ?: 0,
             ),
         )
+        _savedGames.value = saves.list()
     }
 
     // endregion
@@ -354,15 +434,23 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     fun hostWifi(expansions: Expansions, colorChoice: HostColorChoice) {
         leaveNetworkGame()
         prepareHostGame(expansions, colorChoice)
+        startWifiHost()
+    }
+
+    fun hostBluetooth(expansions: Expansions, colorChoice: HostColorChoice) {
+        leaveNetworkGame()
+        prepareHostGame(expansions, colorChoice)
+        startBluetoothHost()
+    }
+
+    private fun startWifiHost() {
         val addresses = hostAddresses()
         val port = startTcpHost(addresses)
         _net.value = NetState(Transport.Wifi, isHost = true, status = NetState.Status.Waiting,
             hostAddresses = addresses, port = port)
     }
 
-    fun hostBluetooth(expansions: Expansions, colorChoice: HostColorChoice) {
-        leaveNetworkGame()
-        prepareHostGame(expansions, colorChoice)
+    private fun startBluetoothHost() {
         val bt = platform.bluetooth ?: return
         _net.value = NetState(Transport.Bluetooth, isHost = true, status = NetState.Status.Waiting,
             peerName = null, hostAddresses = listOf(bt.localName()))
@@ -375,10 +463,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
             HostColorChoice.Black -> PlayerColor.Black
             HostColorChoice.Random -> if (Random.nextBoolean()) PlayerColor.White else PlayerColor.Black
         }
-        cancelAi()
-        board = Board(expansions.gameType)
-        ai = null
-        _ui.value = GameUi(BoardSnapshot.of(board), GameMode.Network, setOf(hostColor))
+        useGame(Board(expansions.gameType), GameMode.Network, setOf(hostColor), SavedGame.newId(), System.currentTimeMillis())
     }
 
     fun joinWifi(host: String, port: Int) = joinWifi(listOf(host), port)
@@ -445,12 +530,13 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
 
     private fun onConnected(conn: LineConnection) {
         connection = conn
+        syncSent = false
         _net.update { it?.copy(status = NetState.Status.Connected, peerName = conn.peerName, error = null) }
         conn.start(
             onMessage = { m -> onMain { onNetMessage(m) } },
             onClosed = { err -> onMain { onDisconnected(err) } },
         )
-        conn.send(Message.Hello(Message.PROTOCOL_VERSION))
+        conn.send(Message.Hello(Message.PROTOCOL_VERSION, platform.serviceName.removePrefix("BugHex ").trim().ifEmpty { null }))
     }
 
     private fun onNetMessage(m: Message) {
@@ -462,20 +548,12 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
                     closeConnection()
                     return
                 }
+                // The other device's own name reads better in the saved games list than an address
+                m.name?.let { name -> _net.update { it?.copy(peerName = name) } }
                 if (n.isHost) sendStart()
             }
-            is Message.Start -> if (!n.isHost) {
-                val newBoard = Board.tryParseGameString(m.gameString)
-                if (newBoard == null) {
-                    netError("${words.otherDevice.cap()} sent a game this version can't read.")
-                    return
-                }
-                cancelAi()
-                board = newBoard
-                ai = null
-                _ui.value = GameUi(BoardSnapshot.of(board), GameMode.Network, setOf(1 - m.hostColor))
-                _screen.value = Screen.Game
-            }
+            is Message.Start -> if (!n.isHost) onStart(m)
+            is Message.Sync -> if (n.isHost) onSync(m)
             is Message.PlayMove -> {
                 val state = _ui.value
                 if (state.mode != GameMode.Network) return
@@ -496,6 +574,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
             Message.Resign -> {
                 val state = _ui.value
                 _ui.update { it.copy(resignedColor = 1 - state.localColors.first(), selected = null, targets = emptyList()) }
+                save()
             }
             Message.Rematch -> if (n.isHost && (board.gameIsOver || _ui.value.resignedColor != null)) rematch()
             Message.Ping -> connection?.send(Message.Pong)
@@ -505,9 +584,53 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     }
 
     private fun sendStart() {
-        connection?.send(Message.Start(hostColor, board.getGameString()))
+        connection?.send(Message.Start(hostColor, gameId, board.getGameString()))
         _ui.update { it.copy(localColors = setOf(hostColor)) }
         _screen.value = Screen.Game
+        save()
+    }
+
+    /**
+     * Guest: the host started or resumed a game. If this device has saved the same game with more
+     * moves (the host missed this device's last move before the connection dropped), it keeps its
+     * copy and sends it to the host; otherwise it takes the host's.
+     */
+    private fun onStart(m: Message.Start) {
+        val hostBoard = Board.tryParseGameString(m.gameString)
+        if (hostBoard == null) {
+            netError("${words.otherDevice.cap()} sent a game this version can't read.")
+            return
+        }
+        val mine = saves.get(m.gameId)?.takeIf { it.mode == GameMode.Network && !it.isHost }
+        val created = mine?.created ?: System.currentTimeMillis()
+        val myBoard = mine?.gameString?.takeIf { !syncSent && GameStrings.isAheadOf(it, m.gameString) }?.let(Board::tryParseGameString)
+        if (myBoard != null) {
+            useGame(myBoard, GameMode.Network, setOf(1 - m.hostColor), m.gameId, created)
+            syncSent = true
+            connection?.send(Message.Sync(board.getGameString()))
+        } else {
+            val differed = mine != null && mine.gameString != m.gameString && !GameStrings.isAheadOf(m.gameString, mine.gameString)
+            useGame(hostBoard, GameMode.Network, setOf(1 - m.hostColor), m.gameId, created)
+            when {
+                differed -> showMessage("The two copies of this game differed: continuing with the host's, at turn ${board.currentTurn + 1}.")
+                mine != null -> showMessage("Game resumed at turn ${board.currentTurn + 1}.")
+            }
+        }
+        _screen.value = Screen.Game
+        save()
+    }
+
+    /** Host: the guest has this game with more moves; take it if ours is the start of it, else resend ours. */
+    private fun onSync(m: Message.Sync) {
+        val theirs = Board.tryParseGameString(m.gameString)
+        if (theirs != null && GameStrings.isAheadOf(m.gameString, board.getGameString())) {
+            cancelAi()
+            board = theirs
+            afterMove()
+            showMessage("Game resumed at turn ${board.currentTurn + 1}, with the last move from ${words.otherDevice}.")
+        } else {
+            sendStart()
+        }
     }
 
     /** Host: new game with colors swapped. Guest: asks the host for one. */
@@ -516,8 +639,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         if (n.status != NetState.Status.Connected) return
         if (n.isHost) {
             hostColor = 1 - hostColor
-            board = Board(board.gameType)
-            _ui.value = GameUi(BoardSnapshot.of(board), GameMode.Network, setOf(hostColor))
+            useGame(Board(board.gameType), GameMode.Network, setOf(hostColor), SavedGame.newId(), System.currentTimeMillis())
             sendStart()
         } else {
             connection?.send(Message.Rematch)
@@ -577,10 +699,4 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         closeConnection()
     }
 
-    companion object {
-        private const val KEY_GAME = "game"
-        private const val KEY_MODE = "mode"
-        private const val KEY_LEVEL = "level"
-        private const val KEY_HUMAN = "human"
-    }
 }

@@ -1,0 +1,305 @@
+// Copyright (c) 2026 Sergio Davies
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.sergiodavies.bughex.desktop
+
+import io.github.sergiodavies.bughex.engine.PieceName
+import io.github.sergiodavies.bughex.game.AiLevel
+import io.github.sergiodavies.bughex.game.Expansions
+import io.github.sergiodavies.bughex.game.GameController
+import io.github.sergiodavies.bughex.game.GameMode
+import io.github.sergiodavies.bughex.game.GameStrings
+import io.github.sergiodavies.bughex.game.HostColorChoice
+import io.github.sergiodavies.bughex.game.NetState
+import io.github.sergiodavies.bughex.game.SavedGame
+import io.github.sergiodavies.bughex.game.SavedGames
+import io.github.sergiodavies.bughex.game.Screen
+import io.github.sergiodavies.bughex.net.LineConnection
+import io.github.sergiodavies.bughex.net.Message
+import io.github.sergiodavies.bughex.net.TcpHost
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import javax.swing.SwingUtilities
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Saving every game after each move, and resuming: local games, and network games after both apps
+ * were closed, with the most advanced copy winning.
+ */
+class SavedGamesTest {
+    private val dir: File = Files.createTempDirectory("bughex-saves").toFile()
+    private val scopes = ArrayList<CoroutineScope>()
+    private val controllers = ArrayList<GameController>()
+
+    /** A fresh app instance using the settings file [name], as if the app had been started again. */
+    private fun app(name: String): GameController {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        scopes.add(scope)
+        return GameController(scope, DesktopPlatform(PropertiesStore(File(dir, "$name.properties")))).also { controllers.add(it) }
+    }
+
+    /** Closes an app instance: what happens to the game when the app is killed. */
+    private fun close(c: GameController) = onUi { c.dispose() }
+
+    private fun store(name: String) = SavedGames(PropertiesStore(File(dir, "$name.properties")))
+
+    @AfterTest
+    fun cleanUp() {
+        onUi { controllers.forEach { it.dispose() } }
+        scopes.forEach { it.cancel() }
+        dir.deleteRecursively()
+    }
+
+    private fun <T> onUi(block: () -> T): T {
+        var result: Result<T>? = null
+        SwingUtilities.invokeAndWait { result = runCatching(block) }
+        return result!!.getOrThrow()
+    }
+
+    private fun waitUntil(timeoutMs: Long = 15_000, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (!onUi(condition)) {
+            if (System.currentTimeMillis() > end) throw AssertionError("Timed out")
+            Thread.sleep(20)
+        }
+    }
+
+    /** Plays one random legal move for whichever of [players] is to move, and waits for both boards to agree. */
+    private fun playRandomMove(players: List<GameController>, rnd: Random) {
+        val mover = onUi { players.first { it.ui.value.isLocalTurn } }
+        val snap = onUi { mover.ui.value.snapshot }
+        onUi {
+            if (snap.canOnlyPass) mover.pass() else {
+                val move = snap.validMoves.random(rnd)
+                if (move.source.stack < 0) mover.onHandPieceTapped(move.pieceName) else {
+                    val p = snap.positionOf(move.pieceName)!!
+                    mover.onHexTapped(p[0], p[1])
+                }
+                mover.onHexTapped(move.destination.q, move.destination.r)
+            }
+        }
+        waitUntil { players.all { it.ui.value.snapshot.currentTurn == snap.currentTurn + 1 } }
+    }
+
+    @Test
+    fun storeKeepsGamesNewestFirstAndDropsTheOldest() {
+        val s = store("plain")
+        val now = System.currentTimeMillis()
+        for (i in 0 until SavedGames.MAX_GAMES + 3) {
+            s.put(SavedGame("g$i", GameMode.PassAndPlay, "Base;NotStarted;White[1]", setOf(0, 1), created = now, updated = now + i))
+        }
+        val list = s.list()
+        assertEquals(SavedGames.MAX_GAMES, list.size)
+        assertEquals("g${SavedGames.MAX_GAMES + 2}", list.first().id)
+        assertNull(s.get("g0"))
+
+        val net = SavedGame("n1", GameMode.Network, "Base+P;InProgress;White[2];wG1;bG1 wG1-", setOf(1), AiLevel.Hard, 5, 6,
+            isHost = false, peerName = "BugHex lagrange\nx", lastAddress = "10.0.0.5", lastPort = 47474)
+        s.put(net)
+        assertEquals(net.copy(peerName = "BugHex lagrange x"), store("plain").get("n1"))
+        assertEquals(2, net.turn)
+        s.delete("n1")
+        assertNull(s.get("n1"))
+    }
+
+    @Test
+    fun theSingleSaveOfVersion02IsKept() {
+        val props = PropertiesStore(File(dir, "old.properties"))
+        props.put(mapOf("game" to "Base+M;InProgress;White[2];wQ;bQ wQ-", "mode" to "VsAi", "level" to "Hard", "human" to 1))
+        val games = SavedGames(props).list()
+        assertEquals(1, games.size)
+        assertEquals(GameMode.VsAi, games[0].mode)
+        assertEquals(AiLevel.Hard, games[0].aiLevel)
+        assertEquals(setOf(1), games[0].localColors)
+        assertNull(props.getString("game"))
+    }
+
+    @Test
+    fun gamesAgainstTheComputerAndOnOneDeviceResumeAfterARestart() {
+        val a = app("local")
+        onUi { a.startVsAi(Expansions(), 0, AiLevel.Easy) }
+        onUi { a.onHandPieceTapped(PieceName.wS1) }
+        onUi { a.onHexTapped(0, 0) }
+        waitUntil { a.ui.value.snapshot.currentTurn == 2 && !a.ui.value.aiThinking }
+        val vsAi = onUi { a.ui.value.snapshot.gameString }
+        onUi { a.startPassAndPlay(Expansions(mosquito = false)) }
+        onUi { a.onHandPieceTapped(PieceName.wG1) }
+        onUi { a.onHexTapped(0, 0) }
+        val local = onUi { a.ui.value.snapshot.gameString }
+        close(a)
+
+        val b = app("local")
+        val games = onUi { b.savedGames.value }
+        assertEquals(listOf(GameMode.PassAndPlay, GameMode.VsAi), games.map { it.mode })
+        assertEquals(listOf(local, vsAi), games.map { it.gameString })
+
+        // Resuming the game against the computer: the computer still plays Black
+        onUi { assertTrue(b.resume(games[1].id)) }
+        assertEquals(vsAi, onUi { b.ui.value.snapshot.gameString })
+        assertEquals(GameMode.VsAi, onUi { b.ui.value.mode })
+        onUi { b.onHandPieceTapped(PieceName.wQ) }
+        onUi { b.ui.value.targets.first().destination.let { d -> b.onHexTapped(d.q, d.r) } }
+        waitUntil { b.ui.value.snapshot.currentTurn == 4 && !b.ui.value.aiThinking }
+        // Still one save for that game, now with four moves
+        assertEquals(4, onUi { b.savedGames.value.first { it.id == games[1].id }.turn })
+        assertEquals(2, onUi { b.savedGames.value.size })
+
+        // Resigning ends the game and removes it from the list
+        onUi { b.resign() }
+        assertEquals(listOf(games[0].id), onUi { b.savedGames.value.map { it.id } })
+    }
+
+    /** Both apps closed mid-game (same copies on both): the host hosts again, the guest rejoins. */
+    @Test
+    fun networkGameResumesAfterBothAppsWereClosed() {
+        val (gameId, port, played) = playNetworkGame(moves = 7)
+        val host = app("host")
+        val guest = app("guest")
+        assertEquals(played, onUi { host.savedGames.value.single().gameString })
+
+        onUi { assertTrue(host.resume(gameId)) }
+        assertEquals(Screen.Lobby, onUi { host.screen.value })
+        assertEquals(port, onUi { host.net.value!!.port }) // same port as before, so the guest finds it
+        onUi { assertTrue(guest.resume(gameId)) }
+        waitUntil { guest.screen.value == Screen.Game && host.screen.value == Screen.Game }
+        assertEquals(played, onUi { guest.ui.value.snapshot.gameString })
+        assertEquals(played, onUi { host.ui.value.snapshot.gameString })
+
+        // And the game goes on, saved on both
+        playRandomMove(listOf(host, guest), Random(1))
+        assertEquals(8, onUi { guest.savedGames.value.single().turn })
+        assertEquals(8, onUi { host.savedGames.value.single().turn })
+    }
+
+    /** The host missed the guest's last move before the connection dropped: the guest's copy wins. */
+    @Test
+    fun theGuestsMoreAdvancedCopyWins() {
+        val (gameId, _, played) = playNetworkGame(moves = 7)
+        val shorter = dropLastMove(played)
+        store("host").let { s -> s.put(s.get(gameId)!!.copy(gameString = shorter)) }
+
+        val host = app("host")
+        val guest = app("guest")
+        onUi { host.resume(gameId) }
+        onUi { guest.resume(gameId) }
+        waitUntil { host.ui.value.snapshot.gameString == played && guest.screen.value == Screen.Game }
+        assertEquals(played, onUi { guest.ui.value.snapshot.gameString })
+        assertNotNull(onUi { host.ui.value.message }) // "Game resumed … with the last move from …"
+        assertEquals(played, onUi { host.savedGames.value.single().gameString })
+        assertEquals(NetState.Status.Connected, onUi { host.net.value!!.status })
+    }
+
+    /** The guest missed the host's last move: the host's copy wins. */
+    @Test
+    fun theHostsMoreAdvancedCopyWins() {
+        val (gameId, _, played) = playNetworkGame(moves = 6)
+        store("guest").let { s -> s.put(s.get(gameId)!!.copy(gameString = dropLastMove(played))) }
+
+        val host = app("host")
+        val guest = app("guest")
+        onUi { host.resume(gameId) }
+        onUi { guest.resume(gameId) }
+        waitUntil { guest.screen.value == Screen.Game && guest.ui.value.snapshot.gameString == played }
+        assertEquals(played, onUi { guest.savedGames.value.single().gameString })
+    }
+
+    /** Copies that disagree (not one the start of the other): the host's is used, and the guest is told. */
+    @Test
+    fun copiesThatDisagreeFollowTheHost() {
+        val (gameId, _, played) = playNetworkGame(moves = 6)
+        val other = Board6.otherGame(played)
+        store("guest").let { s -> s.put(s.get(gameId)!!.copy(gameString = other)) }
+
+        val host = app("host")
+        val guest = app("guest")
+        onUi { host.resume(gameId) }
+        onUi { guest.resume(gameId) }
+        waitUntil { guest.screen.value == Screen.Game && guest.ui.value.snapshot.gameString == played }
+        assertTrue(onUi { guest.ui.value.message }!!.contains("differed"))
+    }
+
+    /** The host's side of SYNC, as a phone would send it: taken only if the host's game is the start of it. */
+    @Test
+    fun syncOnTheWire() {
+        val s = store("wire")
+        val now = System.currentTimeMillis()
+        s.put(SavedGame("wireid", GameMode.Network, "Base;InProgress;White[2];wG1;bG1 wG1-", setOf(0), created = now, updated = now, isHost = true))
+        val host = app("wire")
+        onUi { host.resume("wireid") }
+        val port = onUi { host.net.value!!.port }
+
+        val phone: LineConnection = TcpHost.connect("127.0.0.1", port)
+        val received = LinkedBlockingQueue<Message>()
+        phone.start(onMessage = { received.put(it) }, onClosed = {})
+        phone.send(Message.Hello(Message.PROTOCOL_VERSION))
+        assertEquals(Message.PROTOCOL_VERSION, (received.poll(10, TimeUnit.SECONDS) as Message.Hello).version)
+        assertEquals(Message.Start(0, "wireid", "Base;InProgress;White[2];wG1;bG1 wG1-"), received.poll(10, TimeUnit.SECONDS))
+
+        // A copy that isn't this game plus moves: the host sends its own again
+        phone.send(Message.Sync("Base;InProgress;Black[2];wA1;bA1 wA1-;wQ -wA1"))
+        assertEquals(Message.Start(0, "wireid", "Base;InProgress;White[2];wG1;bG1 wG1-"), received.poll(10, TimeUnit.SECONDS))
+
+        // This game plus a move: taken
+        phone.send(Message.Sync("Base;InProgress;Black[2];wG1;bG1 wG1-;wQ -wG1"))
+        waitUntil { host.ui.value.snapshot.currentTurn == 3 }
+        assertEquals("Base;InProgress;Black[2];wG1;bG1 wG1-;wQ -wG1", onUi { host.savedGames.value.single().gameString })
+        phone.close()
+    }
+
+    /**
+     * Plays a network game between "host" and "guest" over TCP and closes both apps.
+     * Returns the game id, the host's port and the game as played.
+     */
+    private fun playNetworkGame(moves: Int): Triple<String, Int, String> {
+        val host = app("host")
+        val guest = app("guest")
+        onUi { host.hostWifi(Expansions(), HostColorChoice.White) }
+        val port = onUi { host.net.value!!.port }
+        onUi { guest.joinWifi("127.0.0.1", port) }
+        waitUntil { guest.screen.value == Screen.Game && host.screen.value == Screen.Game }
+        val rnd = Random(42)
+        repeat(moves) { playRandomMove(listOf(host, guest), rnd) }
+        val played = onUi { host.ui.value.snapshot.gameString }
+        assertEquals(played, onUi { guest.ui.value.snapshot.gameString })
+        val id = onUi { host.savedGames.value.single().id }
+        close(guest)
+        close(host)
+        Thread.sleep(200)
+        assertFalse(GameStrings.moves(played).isEmpty())
+        return Triple(id, port, played)
+    }
+
+    private fun dropLastMove(gameString: String): String {
+        val board = io.github.sergiodavies.bughex.engine.Board.tryParseGameString(gameString)!!
+        board.tryUndoLastMove()
+        return board.getGameString()
+    }
+
+    /** Another legal game of the same type and length, differing in its first move. */
+    private object Board6 {
+        fun otherGame(gameString: String): String {
+            val moves = GameStrings.moves(gameString)
+            val board = io.github.sergiodavies.bughex.engine.Board.tryParseGameString(gameString.substringBefore(';') + ";NotStarted;White[1]")!!
+            val rnd = Random(7)
+            while (board.currentTurn < moves.size) {
+                val valid = board.getValidMoves().toList()
+                val m = valid.filter { board.getMoveString(it) != moves.getOrNull(board.currentTurn) }.ifEmpty { valid }.random(rnd)
+                board.play(m, board.getMoveString(m))
+            }
+            return board.getGameString()
+        }
+    }
+}

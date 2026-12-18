@@ -39,8 +39,11 @@ Jon Thysell or the Mzinga project.*
   computer or against a phone, and finds games hosted by either (it has no Bluetooth).
 - Pinch (or the mouse wheel) to zoom, drag to pan, tap or click a piece to see where it can go.
   Stacks show their height, and a long press (or a right click) lists the pieces in a stack.
-- Undo (local games), hint, resign, rematch, reconnection after a dropped connection, and
-  automatic saving of games on one device.
+- Undo (local games), hint, resign, rematch, and reconnection after a dropped connection.
+- Every game is saved after each move, against the computer, on one device or over the network,
+  and listed under *Saved games* to resume later. A network game is saved on both devices: the
+  device that hosted it hosts it again, the other rejoins, and they continue from the more
+  advanced copy, so a move made just before the connection dropped isn't lost.
 - Light and dark themes, portrait and landscape.
 
 ## Install
@@ -137,8 +140,13 @@ The port differs from Mzinga only in ways that don't change its behaviour:
 Every connection (TCP between phones and computers, Bluetooth between phones) carries the same
 line-based protocol (see `shared/.../net/Protocol.kt`). Moves travel in UHP notation, and each
 device checks every move it receives with its own copy of the rules, so the two boards can't
-silently drift apart. The host chooses the pieces and colours and, after a dropped connection,
-sends its game again when the other device reconnects. Hosts advertise themselves as DNS-SD
+silently drift apart. The host chooses the pieces and colours and gives each game an id, which
+both devices save it under. When the other device reconnects, even after either app was restarted,
+the host sends its copy again; if the other device has the same game with more moves (the host
+missed its last move), it sends that back (`SYNC`) and the host takes it. If the copies don't
+agree, the host's is used. Devices send their names when they connect, for the saved games list.
+Protocol version 2 (BugHex 0.3) can't play with version 1 (0.1 and 0.2): the newer app says so,
+the older one just sees the connection close. Hosts advertise themselves as DNS-SD
 service `_bughex._tcp` and listen on TCP port 47474 (or any free port if that one is taken). The
 service's TXT record lists all the host's IPv4 addresses (`addrs`, main address first) and an `id`;
 the joining device tries the addresses in its own subnets first, so a host with addresses on

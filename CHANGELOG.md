@@ -4,6 +4,16 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
 
 ## [Unreleased]
 
+- New: every game is saved after each move (against the computer, on one device, and network
+  games on both devices), and a *Saved games* screen lists them to resume or delete. *Continue*
+  on the home screen resumes the most recent one. The one game saved by earlier versions is kept.
+- New: network games can be resumed after the connection dropped or either app was closed. The
+  device that hosted the game hosts it again from *Saved games*, the other rejoins, and they
+  continue from the more advanced copy (or the host's, if the copies disagree).
+- Saved network games are listed by the other device's name, which devices now exchange when they
+  connect.
+- The network protocol is now version 2: version 0.3 can't play network games with 0.2 or earlier
+  (the newer one says so; the older one just sees the connection close). Update both devices.
 - Branches `pkgbuild-bughex` and `pkgbuild-bughex-bin` hold just the PKGBUILD of the latest release,
   for `git clone`, then `git pull && makepkg -si`, as with the AUR.
 - The *AUR* workflow publishes `bughex` and `bughex-bin` to the AUR at each release, once an AUR

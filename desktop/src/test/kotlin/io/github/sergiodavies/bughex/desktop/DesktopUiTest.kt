@@ -90,7 +90,20 @@ class DesktopUiTest {
         // Escape (the back action) leaves the game; it stays saved
         rule.runOnIdle { assertTrue(back.onBack()) }
         rule.waitUntil(5_000) { game.screen.value == Screen.Home }
-        rule.onNodeWithText("Continue game").assertExists()
+        rule.onNodeWithText("Continue: two players on this computer").assertExists()
+        rule.onNodeWithText("Saved games (1)").assertExists()
+        shot("desktop-09-home-continue")
+
+        // The saved games list: the game left above, with its details
+        rule.onNodeWithText("Saved games (1)").performClick()
+        rule.waitUntil(5_000) { game.screen.value == Screen.SavedGames }
+        rule.onNodeWithText("Two players on this computer").assertExists()
+        shot("desktop-10-saved-games")
+        rule.onNodeWithText("Two players on this computer").performClick()
+        rule.waitUntil(5_000) { game.screen.value == Screen.Game }
+        assertEquals(STACKED_GAME, game.ui.value.snapshot.gameString)
+        rule.runOnIdle { assertTrue(back.onBack()) }
+        rule.waitUntil(5_000) { game.screen.value == Screen.Home }
 
         // Hosting: the address on the main network is shown first, the others after it
         onUi { game.hostWifi(io.github.sergiodavies.bughex.game.Expansions(), io.github.sergiodavies.bughex.game.HostColorChoice.White); game.openLobby() }
@@ -103,6 +116,32 @@ class DesktopUiTest {
         rule.onAllNodesWithText("About and licences").onFirst().performClick()
         rule.onNodeWithText("Read the GNU GPL").assertExists()
         shot("desktop-05-about")
+    }
+
+    /** The saved games list with one game of each kind, and deleting one. */
+    @Test
+    fun savedGamesOfEachKind() {
+        val store = io.github.sergiodavies.bughex.game.SavedGames(PropertiesStore(File(dir, "settings.properties")))
+        val t = System.currentTimeMillis()
+        store.put(io.github.sergiodavies.bughex.game.SavedGame("a", GameMode.VsAi, "Base+MLP;InProgress;White[3];wS1;bA1 wS1/;wQ -wS1;bQ bA1/", setOf(0), AiLevel.Hard, t, t - 86_400_000))
+        store.put(io.github.sergiodavies.bughex.game.SavedGame("b", GameMode.Network, STACKED_GAME, setOf(1), AiLevel.Medium, t, t - 3_600_000,
+            transport = io.github.sergiodavies.bughex.game.Transport.Wifi, isHost = false, peerName = "BugHex lagrange", lastAddress = "10.0.0.5", lastPort = 47474))
+        store.put(io.github.sergiodavies.bughex.game.SavedGame("c", GameMode.Network, "Base;InProgress;White[2];wG1;bG1 wG1-", setOf(0), AiLevel.Medium, t, t,
+            transport = io.github.sergiodavies.bughex.game.Transport.Bluetooth, isHost = true, peerName = "Zenfone 8 Flip"))
+        val fresh = GameController(scope, DesktopPlatform(PropertiesStore(File(dir, "settings.properties"))))
+        rule.setContent { DesktopContent(fresh, platform, back) }
+        rule.onNodeWithText("Continue: host the game with Zenfone 8 Flip again").assertExists()
+        rule.onNodeWithText("Saved games (3)").performClick()
+        rule.onNodeWithText("With BugHex lagrange").assertExists()
+        rule.onNodeWithText("Against the computer (Hard)").assertExists()
+        shot("desktop-11-saved-games-kinds")
+
+        rule.onNodeWithContentDescription("Delete Against the computer (Hard)").performClick()
+        rule.onNodeWithText("Delete this game?").assertExists()
+        rule.onNodeWithText("Delete").performClick()
+        rule.waitUntil(5_000) { fresh.savedGames.value.size == 2 }
+        assertEquals(listOf("c", "b"), fresh.savedGames.value.map { it.id })
+        fresh.dispose()
     }
 
     /** A host with addresses on two networks: the player can join through any of them. */
@@ -151,8 +190,10 @@ class DesktopUiTest {
         shot("desktop-06-vs-computer")
 
         // Saved where the next start of the app finds it
-        val saved = PropertiesStore(File(dir, "settings.properties"))
-        assertEquals(game.ui.value.snapshot.gameString, saved.getString("game"))
-        assertEquals("VsAi", saved.getString("mode"))
+        val saved = io.github.sergiodavies.bughex.game.SavedGames(PropertiesStore(File(dir, "settings.properties"))).list()
+        assertEquals(1, saved.size)
+        assertEquals(game.ui.value.snapshot.gameString, saved[0].gameString)
+        assertEquals(GameMode.VsAi, saved[0].mode)
+        assertEquals(setOf(0), saved[0].localColors)
     }
 }

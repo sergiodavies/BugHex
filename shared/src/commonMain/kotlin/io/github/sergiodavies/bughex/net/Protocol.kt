@@ -8,8 +8,14 @@ package io.github.sergiodavies.bughex.net
  * Moves travel in UHP MoveString notation and each phone checks them with its own copy of the
  * rules engine, so a faulty or out-of-sync peer can't put an illegal position on the board.
  *
- *   HELLO bughex <version>               both sides, first line after connecting
- *   START <hostColor> <GameString>       host -> guest: new game or resumed game; guest plays 1 - hostColor
+ *   HELLO bughex <version> [<name>]      both sides, first line after connecting; <name> is the
+ *                                        device's name, shown in the saved games list
+ *   START <hostColor> <gameId> <GameString>
+ *                                        host -> guest: new game or resumed game; guest plays 1 - hostColor.
+ *                                        Both devices save the game under <gameId>.
+ *   SYNC <GameString>                    guest -> host, after START for a game the guest has saved with
+ *                                        more moves (the host missed the guest's last move): the host
+ *                                        takes it if its own game is the start of it
  *   MOVE <turn> <MoveString>             the move played at turn number <turn> (0-based)
  *   RESIGN                               the sender resigns
  *   REMATCH                              guest asks the host for a new game
@@ -17,8 +23,9 @@ package io.github.sergiodavies.bughex.net
  *   BYE                                  orderly disconnect
  */
 sealed class Message {
-    data class Hello(val version: Int) : Message()
-    data class Start(val hostColor: Int, val gameString: String) : Message()
+    data class Hello(val version: Int, val name: String? = null) : Message()
+    data class Start(val hostColor: Int, val gameId: String, val gameString: String) : Message()
+    data class Sync(val gameString: String) : Message()
     data class PlayMove(val turn: Int, val moveString: String) : Message()
     data object Resign : Message()
     data object Rematch : Message()
@@ -27,8 +34,9 @@ sealed class Message {
     data object Bye : Message()
 
     fun encode(): String = when (this) {
-        is Hello -> "HELLO bughex $version"
-        is Start -> "START $hostColor $gameString"
+        is Hello -> "HELLO bughex $version" + (name?.let { " " + it.replace('\n', ' ') } ?: "")
+        is Start -> "START $hostColor $gameId $gameString"
+        is Sync -> "SYNC $gameString"
         is PlayMove -> "MOVE $turn $moveString"
         Resign -> "RESIGN"
         Rematch -> "REMATCH"
@@ -38,15 +46,22 @@ sealed class Message {
     }
 
     companion object {
-        const val PROTOCOL_VERSION = 1
+        /** 2: START carries a game id, HELLO the device's name, and SYNC (version 0.3). */
+        const val PROTOCOL_VERSION = 2
 
         /** Returns null for unknown or malformed lines (they are ignored). */
         fun decode(line: String): Message? {
-            val parts = line.trim().split(' ', limit = 3)
+            val trimmed = line.trim()
+            val parts = trimmed.split(' ', limit = 3)
             return try {
                 when (parts[0]) {
-                    "HELLO" -> if (parts.size == 3 && parts[1] == "bughex") Hello(parts[2].toInt()) else null
-                    "START" -> if (parts.size == 3) Start(parts[1].toInt().also { require(it == 0 || it == 1) }, parts[2]) else null
+                    "HELLO" -> trimmed.split(' ', limit = 4).let { p ->
+                        if (p.size >= 3 && p[1] == "bughex") Hello(p[2].toInt(), p.getOrNull(3)?.trim()?.ifEmpty { null }) else null
+                    }
+                    "START" -> trimmed.split(' ', limit = 4).let { p ->
+                        if (p.size == 4 && p[2].isNotEmpty()) Start(p[1].toInt().also { require(it == 0 || it == 1) }, p[2], p[3]) else null
+                    }
+                    "SYNC" -> trimmed.split(' ', limit = 2).let { p -> if (p.size == 2) Sync(p[1]) else null }
                     "MOVE" -> if (parts.size == 3) PlayMove(parts[1].toInt(), parts[2]) else null
                     "RESIGN" -> Resign
                     "REMATCH" -> Rematch
