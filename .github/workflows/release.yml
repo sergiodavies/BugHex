@@ -135,6 +135,11 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Arch Linux PKGBUILDs for this version, with checksums
+        run: |
+          python3 tools/arch_pkgbuilds.py --version "${GITHUB_REF_NAME#v}" \
+            --linux-archive "dist/BugHex-${GITHUB_REF_NAME#v}-linux-x64.tar.gz" --out dist
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -6,6 +6,8 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
 
 - PKGBUILDs for Arch Linux in `packaging/arch/`: `bughex` (built from source, runs on the system's
   Java) and `bughex-bin` (the release's Linux archive).
+- Releases include `BugHex-<version>-arch-pkgbuilds.tar.gz`, the Arch Linux PKGBUILDs for that
+  version with their checksums filled in.
 - README: the `.deb` file is named `bughex_<version>-1_amd64.deb`.
 
 ## [0.2.0] - 2026-12-18

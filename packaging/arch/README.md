@@ -10,6 +10,18 @@ Two PKGBUILDs, both tested with `makepkg`:
 Both install a `bughex` command, a menu entry (Games) and the licences. They conflict, so
 install one or the other.
 
+## From a release
+
+From version 0.2.1 the release workflow attaches `BugHex-<version>-arch-pkgbuilds.tar.gz` to each
+release: both PKGBUILDs with that version and all checksums filled in, made by
+`tools/arch_pkgbuilds.py`.
+
+```sh
+tar xzf BugHex-<version>-arch-pkgbuilds.tar.gz
+cd BugHex-<version>-arch-pkgbuilds/bughex     # or bughex-bin
+makepkg -si
+```
+
 ## Building locally
 
 ```sh
@@ -39,5 +51,5 @@ git commit -m "bughex 0.2.0"
 git push
 ```
 
-For a new version: change `pkgver` (and set `pkgrel=1`), then `updpkgsums`, `.SRCINFO`, commit,
-push.
+For a new version, copy the PKGBUILDs from that release's `-arch-pkgbuilds.tar.gz` (or change
+`pkgver`, set `pkgrel=1` and run `updpkgsums`), then regenerate `.SRCINFO`, commit and push.

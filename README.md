@@ -70,7 +70,9 @@ The [releases](https://github.com/sergiodavies/BugHex/releases/latest) have, fro
 | `BugHex-<version>-linux-x64.tar.gz` | Any 64-bit Linux, without installing: unpack and run `BugHex/bin/BugHex` |
 
 On Arch Linux, PKGBUILDs are in [`packaging/arch/`](packaging/arch/): `bughex` builds from
-source and runs on the system's Java, `bughex-bin` installs the release archive.
+source and runs on the system's Java, `bughex-bin` installs the release archive. Releases also
+include `BugHex-<version>-arch-pkgbuilds.tar.gz`: both PKGBUILDs for that version, checksums
+filled in.
 
 Each includes its own Java runtime; nothing else needs installing. The installers are not
 signed, so Windows SmartScreen will warn about an unknown publisher the first time: choose
