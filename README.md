@@ -65,9 +65,12 @@ The [releases](https://github.com/sergiodavies/BugHex/releases/latest) have, fro
 |---|---|
 | `BugHex-<version>.msi` | Windows 10 and 11 (64-bit): installs for the current user, no administrator rights needed |
 | `BugHex-<version>-windows-x64.zip` | Windows, without installing: unzip and run `BugHex.exe` |
-| `bughex_<version>_amd64.deb` | Debian, Ubuntu, Linux Mint and similar: `sudo apt install ./bughex_<version>_amd64.deb` |
+| `bughex_<version>-1_amd64.deb` | Debian, Ubuntu, Linux Mint and similar: `sudo apt install ./bughex_<version>-1_amd64.deb` |
 | `bughex-<version>-1.x86_64.rpm` | Fedora, openSUSE and similar: `sudo dnf install ./bughex-<version>-1.x86_64.rpm` |
 | `BugHex-<version>-linux-x64.tar.gz` | Any 64-bit Linux, without installing: unpack and run `BugHex/bin/BugHex` |
+
+On Arch Linux, PKGBUILDs are in [`packaging/arch/`](packaging/arch/): `bughex` builds from
+source and runs on the system's Java, `bughex-bin` installs the release archive.
 
 Each includes its own Java runtime; nothing else needs installing. The installers are not
 signed, so Windows SmartScreen will warn about an unknown publisher the first time: choose

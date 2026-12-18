@@ -2,6 +2,12 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+- PKGBUILDs for Arch Linux in `packaging/arch/`: `bughex` (built from source, runs on the system's
+  Java) and `bughex-bin` (the release's Linux archive).
+- README: the `.deb` file is named `bughex_<version>-1_amd64.deb`.
+
 ## [0.2.0] - 2026-12-18
 
 - New: BugHex for Windows and Linux, built from the same code as the Android app. It plays against
