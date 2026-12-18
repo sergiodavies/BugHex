@@ -1,4 +1,4 @@
-# bughex 0.3.1
+# bughex 0.3.2
 
 The Arch Linux package of [BugHex](https://github.com/sergiodavies/BugHex), updated by each release.
 
