@@ -44,6 +44,7 @@ import io.github.sergiodavies.bughex.game.Stoppable
 import io.github.sergiodavies.bughex.net.DEFAULT_PORT
 import io.github.sergiodavies.bughex.net.LanAddresses
 import io.github.sergiodavies.bughex.net.LanPeer
+import io.github.sergiodavies.bughex.game.SavedGame
 
 /**
  * Hosting: shows how the other device can join, until it does.
@@ -98,6 +99,8 @@ fun JoinWifiLobby(
     discover: ((List<LanPeer>) -> Unit) -> Stoppable,
     onJoin: (addresses: List<String>, port: Int) -> Unit,
     onCancel: () -> Unit,
+    /** This device's saved network games it joined, by game id: a host offering one is marked. */
+    savedGames: Map<String, SavedGame> = emptyMap(),
 ) {
     val w = LocalAppInfo.current.words
     var peers by remember { mutableStateOf<List<LanPeer>>(emptyList()) }
@@ -123,12 +126,14 @@ fun JoinWifiLobby(
         val subnets = remember { LanAddresses.localSubnets() }
         for (p in peers) {
             val ranked = LanAddresses.rankForJoining(p.addresses, subnets)
+            val saved = p.gameId?.let(savedGames::get)
+            val title = if (saved != null) "${p.name} · your saved game (${saved.turn} moves)" else p.name
             if (ranked.size == 1) {
-                PeerRow(p.name, "${ranked.first()}:${p.port}") { onJoin(ranked, p.port) }
+                PeerRow(title, "${ranked.first()}:${p.port}") { onJoin(ranked, p.port) }
             } else {
                 // Several addresses: joining the game tries the recommended one first, then the
                 // others; or the player picks one (they may know which network works).
-                PeerRow(p.name, "Tap to join through ${ranked.first()} (recommended), or pick an address:") { onJoin(ranked, p.port) }
+                PeerRow(title, "Tap to join through ${ranked.first()} (recommended), or pick an address:") { onJoin(ranked, p.port) }
                 for ((i, a) in ranked.withIndex()) {
                     val onThisNetwork = LanAddresses.isOnSubnet(a, subnets)
                     val note = when {
@@ -164,7 +169,7 @@ fun ConnectionStatus(net: NetState?) {
         net.status == NetState.Status.Connecting -> Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(20.dp))
             Spacer(Modifier.size(12.dp))
-            Text("Connecting to ${net.peerName ?: net.lastAddress ?: "host"}…")
+            Text(net.note ?: "Connecting to ${net.peerName ?: net.lastAddress ?: "host"}…")
         }
         net.status == NetState.Status.Connected -> Text("Connected. Waiting for the host to start the game…")
         net.error != null -> Text(net.error, color = MaterialTheme.colorScheme.error)

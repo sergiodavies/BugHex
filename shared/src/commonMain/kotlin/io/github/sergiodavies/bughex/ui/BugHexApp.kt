@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.sergiodavies.bughex.game.GameController
+import io.github.sergiodavies.bughex.game.GameMode
+import io.github.sergiodavies.bughex.game.SavedGame
 import io.github.sergiodavies.bughex.game.NetState
 import io.github.sergiodavies.bughex.game.Screen
 import io.github.sergiodavies.bughex.game.Stoppable
@@ -38,6 +40,9 @@ fun BugHexApp(
     val screen by game.screen.collectAsState()
     val ui by game.ui.collectAsState()
     val net by game.net.collectAsState()
+    val savedGames by game.savedGames.collectAsState()
+    val deviceName by game.deviceName.collectAsState()
+    val deviceId by game.deviceIdFlow.collectAsState()
     var join by rememberSaveable { mutableStateOf(JoinKind.None) }
 
     fun proceed(req: StartRequest) {
@@ -68,11 +73,38 @@ fun BugHexApp(
         }
     }
 
+    /** Resumes a saved game; Bluetooth network games first go through the platform's checks. */
+    fun resume(g: SavedGame) {
+        val go = {
+            join = when {
+                g.mode != GameMode.Network || g.isHost -> JoinKind.None
+                g.transport == Transport.Bluetooth -> JoinKind.Bluetooth
+                else -> JoinKind.Wifi
+            }
+            game.resume(g.id)
+            Unit
+        }
+        if (g.mode == GameMode.Network && g.transport == Transport.Bluetooth) beforeBluetooth(go) else go()
+    }
+
     when (screen) {
         Screen.Home -> HomeScreen(
-            hasSavedGame = game.hasSavedGame,
-            onContinue = { game.resumeSavedGame() },
+            latestGame = savedGames.firstOrNull(),
+            savedCount = savedGames.size,
+            onContinue = { savedGames.firstOrNull()?.let(::resume) },
+            onSavedGames = { game.openSavedGames() },
             onStart = ::start,
+            deviceName = deviceName,
+            onRename = game::setDeviceName,
+            deviceId = deviceId,
+            onSetDeviceId = { id -> if (id == null) { game.newDeviceId(); true } else game.setDeviceId(id) },
+        )
+
+        Screen.SavedGames -> SavedGamesScreen(
+            games = savedGames,
+            onResume = ::resume,
+            onDelete = { game.deleteSaved(it.id) },
+            onBack = { game.goHome() },
         )
 
         Screen.Lobby -> {
@@ -80,7 +112,10 @@ fun BugHexApp(
             PlatformBackHandler { leave() }
             val n = net
             when {
-                join == JoinKind.Wifi -> JoinWifiLobby(n, discover, onJoin = { addresses, p -> game.joinWifi(addresses, p) }, onCancel = leave)
+                join == JoinKind.Wifi -> JoinWifiLobby(
+                    n, discover, onJoin = { addresses, p -> game.joinWifi(addresses, p) }, onCancel = leave,
+                    savedGames = savedGames.filter { it.mode == GameMode.Network && !it.isHost }.associateBy { it.id },
+                )
                 join == JoinKind.Bluetooth -> bluetoothJoinLobby(n, { a, name -> game.joinBluetooth(a, name) }, leave)
                 n != null && n.isHost -> HostLobby(n, onCancel = leave, onRetry = { game.reconnect() }, bluetoothExtras = bluetoothHostExtras)
                 else -> LaunchedEffect(Unit) { game.goHome() }

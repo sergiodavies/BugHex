@@ -55,8 +55,10 @@ data class DeviceWords(
 /** What the shared game code needs from the platform it runs on. */
 interface GamePlatform {
     val store: KeyValueStore
-    /** Name under which a hosted game is advertised on the network, e.g. "BugHex Pixel 8". */
-    val serviceName: String
+    /** Folder for the saved games, one file each (the app's private files on Android, the data folder on computers). */
+    val savedGamesDir: java.io.File
+    /** Name other devices see for this one until the player chooses another: the phone's model, the computer's name. */
+    val defaultDeviceName: String
     val words: DeviceWords
     /** Advertises a hosted game for discovery on the local network (mDNS/DNS-SD). */
     fun advertiser(): ServiceAdvertiser

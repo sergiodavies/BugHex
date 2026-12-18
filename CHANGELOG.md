@@ -2,8 +2,35 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-18
 
+- New: every game is saved after each move (against the computer, on one device, and network
+  games on both devices), and a *Saved games* screen lists them to resume or delete. *Continue*
+  on the home screen resumes the most recent one. The one game saved by earlier versions is kept.
+  Each game is a small file of its own (in the app's private storage on Android, in the data
+  folder on computers), so saving a move touches only that game and there is no limit on how many
+  are kept: a game stays until it ends or is deleted.
+- New: network games can be resumed after the connection dropped or either app was closed. The
+  device that hosted the game hosts it again from *Saved games*, the other rejoins, and they
+  continue from the more advanced copy (or the host's, if the copies disagree).
+- Each player chooses the name other devices see (*Two devices* tab, *Change*); by default the
+  phone's model or the computer's name. Saved network games are listed by that name.
+- Each installation has a random id, made on first launch (not a hardware id). A guest resuming a
+  game first tries the host's last address; if the host has moved to another address, it finds the
+  host by its id on the network. The join list marks a host offering one of your saved games.
+- Desktop: on computers with many network interfaces (VPNs, virtual machine bridges), hosting and
+  looking for games no longer wait for each interface in turn. Stopping network discovery takes
+  about 4 s per interface, and that delayed the next host or search by as much; it now happens on
+  every interface at once and never holds up anything else.
+- For debugging, the installation id can be seen, changed or replaced with a new random one under
+  *Change* > *Advanced* on the *Two devices* tab.
+- Desktop: preferences stay in `~/.config/bughex` (Windows: `%APPDATA%\BugHex`), while the
+  installation id and saved games move to `~/.local/share/bughex` (Windows: `%LOCALAPPDATA%\BugHex`),
+  as each system expects; the data of earlier versions moves there by itself.
+- Desktop: `--profile NAME` runs with separate preferences, id and saved games, e.g. to play two
+  copies against each other on one computer.
+- The network protocol is now version 2: version 0.3 can't play network games with 0.2 or earlier
+  (the newer one says so; the older one just sees the connection close). Update both devices.
 - Branches `pkgbuild-bughex` and `pkgbuild-bughex-bin` hold just the PKGBUILD of the latest release,
   for `git clone`, then `git pull && makepkg -si`, as with the AUR.
 - The *AUR* workflow publishes `bughex` and `bughex-bin` to the AUR at each release, once an AUR

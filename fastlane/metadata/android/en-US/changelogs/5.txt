@@ -1,0 +1,1 @@
+New: every game is saved after each move and listed under Saved games. Network games can be resumed after a dropped connection or a restart, from the more advanced copy. Choose the name other players see. Network games need 0.3.0 on both devices.

@@ -48,22 +48,19 @@ class PropertiesStore(private val file: File) : KeyValueStore {
         }
     }
 
-    companion object {
-        /** %APPDATA%\BugHex on Windows, $XDG_CONFIG_HOME/bughex (usually ~/.config/bughex) elsewhere. */
-        fun defaultDir(): File {
-            val os = System.getProperty("os.name").orEmpty().lowercase()
-            val home = System.getProperty("user.home")
-            return when {
-                os.contains("win") -> File(System.getenv("APPDATA") ?: "$home\\AppData\\Roaming", "BugHex")
-                os.contains("mac") -> File(home, "Library/Application Support/BugHex")
-                else -> File(System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() } ?: "$home/.config", "bughex")
-            }
-        }
-    }
+    @Synchronized
+    fun keys(): Set<String> = props.stringPropertyNames()
+
 }
 
-class DesktopPlatform(override val store: KeyValueStore = PropertiesStore(File(PropertiesStore.defaultDir(), "settings.properties"))) : GamePlatform {
-    override val serviceName: String by lazy { "BugHex ${computerName()}" }
+class DesktopPlatform(
+    override val store: KeyValueStore,
+    /** In the data folder: ~/.local/share/bughex/games, %LOCALAPPDATA%\BugHex\games. */
+    override val savedGamesDir: File,
+) : GamePlatform {
+    constructor(dirs: DesktopDirs = DesktopDirs.forThisSystem()) : this(DesktopStore(dirs), File(dirs.data, "games"))
+
+    override val defaultDeviceName: String by lazy { computerName() }
     override val words = DeviceWords.Computer
     override fun advertiser(): ServiceAdvertiser = MdnsAdvertiser()
     override fun discoverLan(onPeers: (List<LanPeer>) -> Unit): Stoppable = MdnsDiscovery(onPeers).also { it.start() }

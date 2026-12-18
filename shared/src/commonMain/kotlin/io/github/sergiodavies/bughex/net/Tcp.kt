@@ -16,10 +16,11 @@ import kotlin.random.Random
 
 /**
  * A game found on the local network. [addresses] are all the host's addresses, best first for
- * this device; [host] is the first. [id] identifies the hosting app, so a game announced on several
- * of the host's networks is listed once.
+ * this device; [host] is the first. [id] is the hosting app's installation id (so a game announced
+ * on several of the host's networks is listed once, and a host can be found again after its
+ * address changed); [gameId] the hosted game's id, to recognise a saved game.
  */
-data class LanPeer(val name: String, val addresses: List<String>, val port: Int, val id: String? = null) {
+data class LanPeer(val name: String, val addresses: List<String>, val port: Int, val id: String? = null, val gameId: String? = null) {
     val host: String get() = addresses.first()
 }
 
@@ -35,6 +36,7 @@ fun mergeById(peers: Collection<LanPeer>): List<LanPeer> {
         byKey[key] = if (old == null) p else old.copy(
             name = if (p.name.length < old.name.length) p.name else old.name, // keep the name without " (2)"
             addresses = (old.addresses + p.addresses).distinct(),
+            gameId = old.gameId ?: p.gameId,
         )
     }
     return byKey.values.toList()
@@ -49,9 +51,13 @@ fun mergeById(peers: Collection<LanPeer>): List<LanPeer> {
 object LanTxt {
     const val ADDRESSES = "addrs"
     const val ID = "id"
+    const val GAME = "game"
 
-    /** The record for a host: its addresses (within DNS-SD's 255-byte limit per entry) and an id. */
-    fun record(addresses: List<String>, id: String): Map<String, String> {
+    /**
+     * The record for a host: its addresses (within DNS-SD's 255-byte limit per entry), its
+     * installation [id] and the [gameId] it hosts.
+     */
+    fun record(addresses: List<String>, id: String, gameId: String? = null): Map<String, String> {
         val kept = ArrayList<String>()
         var length = ADDRESSES.length + 1
         for (a in addresses) {
@@ -60,7 +66,11 @@ object LanTxt {
             kept.add(a)
             length += extra
         }
-        return mapOf(ADDRESSES to kept.joinToString(","), ID to id)
+        return buildMap {
+            put(ADDRESSES, kept.joinToString(","))
+            put(ID, id)
+            if (gameId != null) put(GAME, gameId)
+        }
     }
 
     /** Addresses from a TXT record value, ignoring anything that isn't a plain IPv4 address. */
@@ -165,6 +175,9 @@ class TcpHost(
     private val serviceName: String,
     /** This host's addresses, announced so the joining device can pick one it can reach. */
     private val addresses: List<String> = emptyList(),
+    /** This app's installation id and the hosted game's id, announced with the game. */
+    private val deviceId: String = LanTxt.newId(),
+    private val gameId: String? = null,
     private val preferredPort: Int = DEFAULT_PORT,
 ) : Stoppable {
     private var serverSocket: ServerSocket? = null
@@ -186,7 +199,7 @@ class TcpHost(
         }
         serverSocket = ss
         try {
-            advertiser.register(serviceName, ss.localPort, LanTxt.record(addresses, LanTxt.newId()))
+            advertiser.register(serviceName, ss.localPort, LanTxt.record(addresses, deviceId, gameId))
         } catch (_: Exception) {
         }
 

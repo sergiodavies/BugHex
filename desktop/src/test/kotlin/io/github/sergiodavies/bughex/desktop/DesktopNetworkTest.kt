@@ -35,7 +35,7 @@ class DesktopNetworkTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val dir: File = Files.createTempDirectory("bughex-test").toFile()
 
-    private fun controller(name: String) = GameController(scope, DesktopPlatform(PropertiesStore(File(dir, "$name.properties"))))
+    private fun controller(name: String) = GameController(scope, DesktopPlatform(PropertiesStore(File(dir, "$name.properties")), File(dir, "$name-games")))
 
     @AfterTest
     fun cleanUp() {
@@ -94,8 +94,19 @@ class DesktopNetworkTest {
             assertEquals(onUi { mover.ui.value.snapshot.gameString }, onUi { other.ui.value.snapshot.gameString })
         }
 
-        // Network games are not saved as the "continue" game
-        assertEquals(false, onUi { host.hasSavedGame })
+        // Both devices save the game after every move, under the same id
+        val hostSave = onUi { host.savedGames.value.single() }
+        val guestSave = onUi { guest.savedGames.value.single() }
+        assertEquals(hostSave.id, guestSave.id)
+        assertEquals(hostSave.gameString, guestSave.gameString)
+        assertEquals(onUi { host.ui.value.snapshot.gameString }, hostSave.gameString)
+        assertTrue(hostSave.isHost && !guestSave.isHost)
+        assertEquals("127.0.0.1", guestSave.lastAddress)
+        // Each lists the other by the name it sent in HELLO, not by its address
+        val name = DesktopPlatform().defaultDeviceName
+        assertEquals(name, guestSave.peerName)
+        assertEquals(name, hostSave.peerName)
+        assertEquals(port, guestSave.lastPort)
 
         onUi { guest.resign() }
         waitUntil { host.ui.value.resignedColor != null }
@@ -124,7 +135,7 @@ class DesktopNetworkTest {
         phone.start(onMessage = { received.put(it) }, onClosed = { closed.countDown() })
         phone.send(Message.Hello(Message.PROTOCOL_VERSION))
 
-        assertEquals(Message.Hello(Message.PROTOCOL_VERSION), received.poll(10, TimeUnit.SECONDS))
+        assertEquals(Message.PROTOCOL_VERSION, (received.poll(10, TimeUnit.SECONDS) as Message.Hello).version)
         val start = received.poll(10, TimeUnit.SECONDS)
         assertTrue(start is Message.Start, "expected START, got $start")
         assertEquals(0, start.hostColor)

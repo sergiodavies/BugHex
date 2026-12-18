@@ -3,6 +3,9 @@
 
 package io.github.sergiodavies.bughex.ui
 
+import io.github.sergiodavies.bughex.game.GameController
+import androidx.compose.runtime.remember
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,6 +47,7 @@ import io.github.sergiodavies.bughex.engine.PieceName
 import io.github.sergiodavies.bughex.engine.PlayerColor
 import io.github.sergiodavies.bughex.game.AiLevel
 import io.github.sergiodavies.bughex.game.Expansions
+import io.github.sergiodavies.bughex.game.SavedGame
 import io.github.sergiodavies.bughex.game.HostColorChoice
 import io.github.sergiodavies.bughex.game.Transport
 import kotlin.random.Random
@@ -59,7 +63,19 @@ sealed class StartRequest {
 }
 
 @Composable
-fun HomeScreen(hasSavedGame: Boolean, onContinue: () -> Unit, onStart: (StartRequest) -> Unit) {
+fun HomeScreen(
+    latestGame: SavedGame?,
+    savedCount: Int,
+    onContinue: () -> Unit,
+    onSavedGames: () -> Unit,
+    onStart: (StartRequest) -> Unit,
+    deviceName: String = "",
+    onRename: (String) -> Unit = {},
+    deviceId: String = "",
+    /** Sets the installation id (debugging); null asks for a new random one. Returns false if invalid. */
+    onSetDeviceId: (String?) -> Boolean = { true },
+) {
+    var renaming by remember { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(HomeMode.VsAi) }
     var mosquito by rememberSaveable { mutableStateOf(true) }
     var ladybug by rememberSaveable { mutableStateOf(true) }
@@ -97,8 +113,13 @@ fun HomeScreen(hasSavedGame: Boolean, onContinue: () -> Unit, onStart: (StartReq
             }
         }
 
-        if (hasSavedGame) {
-            Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) { Text("Continue game") }
+        if (latestGame != null) {
+            Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+                Text(continueLabel(latestGame, LocalAppInfo.current.words), maxLines = 2)
+            }
+            OutlinedButton(onClick = onSavedGames, modifier = Modifier.fillMaxWidth()) {
+                Text(if (savedCount == 1) "Saved games (1)" else "Saved games ($savedCount)")
+            }
         }
 
         Text("New game", style = MaterialTheme.typography.titleLarge)
@@ -163,6 +184,14 @@ fun HomeScreen(hasSavedGame: Boolean, onContinue: () -> Unit, onStart: (StartReq
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text("One ${w.devices.removeSuffix("s")} hosts and picks the pieces; the other joins.", style = MaterialTheme.typography.bodyMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Other players see ${w.thisDevice} as “$deviceName”",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { renaming = true }) { Text("Change") }
+                }
                 Text("Host plays", style = MaterialTheme.typography.titleSmall)
                 ColorChoiceRow(colorChoice) { colorChoice = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -177,6 +206,69 @@ fun HomeScreen(hasSavedGame: Boolean, onContinue: () -> Unit, onStart: (StartReq
     }
 
     if (showAbout) AboutDialog { showAbout = false }
+    if (renaming) RenameDialog(deviceName, deviceId, onDone = { renaming = false }, onRename = onRename, onSetDeviceId = onSetDeviceId)
+}
+
+/** Choosing the name other devices see for this one. */
+@Composable
+private fun RenameDialog(
+    current: String,
+    deviceId: String,
+    onDone: () -> Unit,
+    onRename: (String) -> Unit,
+    onSetDeviceId: (String?) -> Boolean,
+) {
+    var text by remember { mutableStateOf(current) }
+    var advanced by remember { mutableStateOf(false) }
+    var idText by remember(deviceId) { mutableStateOf(deviceId) }
+    val idValid = GameController.DEVICE_ID_PATTERN.matches(idText.trim())
+    val w = LocalAppInfo.current.words
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Name of ${w.thisDevice}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Shown to other players when you host a game, and in their saved games. Leave it empty to use the default.")
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.replace("\n", "").take(GameController.MAX_NAME_LENGTH) },
+                    singleLine = true,
+                    label = { Text("Name") },
+                )
+                if (w == io.github.sergiodavies.bughex.game.DeviceWords.Phone) {
+                    Text("Over Bluetooth, phones looking for games see the phone's own Bluetooth name.", style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide advanced" else "Advanced") }
+                if (advanced) {
+                    Text(
+                        "Installation id: made at random when the app was first started, so other devices recognise this one. " +
+                            "Change it only for debugging: devices that saved games with this one will then find it only at its last address.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = idText,
+                        onValueChange = { idText = it.take(32) },
+                        singleLine = true,
+                        label = { Text("Installation id") },
+                        isError = !idValid,
+                        supportingText = { if (!idValid) Text("Letters, digits, - and _ only (1 to 32)") },
+                    )
+                    TextButton(onClick = { onSetDeviceId(null); onDone() }) { Text("New random id") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = idValid,
+                onClick = {
+                    onRename(text)
+                    if (idText.trim() != deviceId) onSetDeviceId(idText.trim())
+                    onDone()
+                },
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+    )
 }
 
 @Composable
