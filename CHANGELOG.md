@@ -2,7 +2,7 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-18
 
 - New: every game is saved after each move (against the computer, on one device, and network
   games on both devices), and a *Saved games* screen lists them to resume or delete. *Continue*
