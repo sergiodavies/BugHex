@@ -64,9 +64,15 @@ fun DesktopContent(game: GameController, platform: DesktopPlatform, back: BackDi
 
 fun main(args: Array<String>) {
     if ("--check-network" in args) return checkNetwork()
+    // --profile NAME: separate settings, installation id and saved games (for debugging, e.g. two copies on one computer)
+    val profile = args.indexOf("--profile").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+    if (profile != null && !DesktopDirs.isValidProfile(profile)) {
+        System.err.println("BugHex: a profile name has letters, digits, - and _ only (1 to 32)")
+        kotlin.system.exitProcess(2)
+    }
     // The UI thread is Swing's; Dispatchers.Main runs there (kotlinx-coroutines-swing).
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    val platform = DesktopPlatform()
+    val platform = DesktopPlatform(DesktopStore(DesktopDirs.forThisSystem(profile)))
     val game = GameController(scope, platform)
     val back = BackDispatcher()
     val icon = loadIcon()
@@ -79,7 +85,7 @@ fun main(args: Array<String>) {
                 scope.cancel()
                 exitApplication()
             },
-            title = "BugHex",
+            title = if (profile == null) "BugHex" else "BugHex ($profile)",
             icon = remember { icon },
             state = state,
             // Escape works like Android's back gesture: closes the lobby, leaves the game (it stays saved)

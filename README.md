@@ -79,8 +79,20 @@ filled in.
 
 Each includes its own Java runtime; nothing else needs installing. The installers are not
 signed, so Windows SmartScreen will warn about an unknown publisher the first time: choose
-*More info*, then *Run anyway*. On Linux, BugHex appears in the Games menu; it keeps its settings
-and saved game in `~/.config/bughex`, and on Windows in `%APPDATA%\BugHex`.
+*More info*, then *Run anyway*. On Linux, BugHex appears in the Games menu.
+
+The desktop app keeps its preferences (the device name) and its data (installation id, saved
+games) where each system expects them:
+
+| | Linux | Windows |
+|---|---|---|
+| Preferences | `~/.config/bughex/settings.properties` (or `$XDG_CONFIG_HOME/bughex`) | `%APPDATA%\BugHex\settings.properties` |
+| Data | `~/.local/share/bughex/data.properties` (or `$XDG_DATA_HOME/bughex`) | `%LOCALAPPDATA%\BugHex\data.properties` |
+
+On Windows the data is in the local AppData, which doesn't roam between computers, so each
+computer keeps its own installation id. For debugging, `BugHex --profile NAME` uses separate
+preferences and data (in `profiles/NAME` in both folders), so two copies can play each other on
+one computer.
 
 To find games on the network, the desktop app uses mDNS (UDP port 5353) like the phones, and a
 host listens on TCP port 47474. The first time you host, Windows asks whether to allow BugHex

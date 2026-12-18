@@ -17,6 +17,11 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
   host by its id on the network. The join list marks a host offering one of your saved games.
 - For debugging, the installation id can be seen, changed or replaced with a new random one under
   *Change* > *Advanced* on the *Two devices* tab.
+- Desktop: preferences stay in `~/.config/bughex` (Windows: `%APPDATA%\BugHex`), while the
+  installation id and saved games move to `~/.local/share/bughex` (Windows: `%LOCALAPPDATA%\BugHex`),
+  as each system expects; the data of earlier versions moves there by itself.
+- Desktop: `--profile NAME` runs with separate preferences, id and saved games, e.g. to play two
+  copies against each other on one computer.
 - The network protocol is now version 2: version 0.3 can't play network games with 0.2 or earlier
   (the newer one says so; the older one just sees the connection close). Update both devices.
 - Branches `pkgbuild-bughex` and `pkgbuild-bughex-bin` hold just the PKGBUILD of the latest release,
