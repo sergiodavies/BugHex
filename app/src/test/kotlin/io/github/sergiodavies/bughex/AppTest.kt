@@ -87,6 +87,7 @@ class AppTest {
     @org.junit.Before
     fun clearSavedGame() {
         rule.activity.getSharedPreferences("bughex", Context.MODE_PRIVATE).edit().clear().commit()
+        java.io.File(rule.activity.filesDir, "games").deleteRecursively()
     }
 
     private fun shot(name: String) {

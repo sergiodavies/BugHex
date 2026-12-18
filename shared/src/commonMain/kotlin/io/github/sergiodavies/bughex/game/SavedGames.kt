@@ -4,6 +4,9 @@
 package io.github.sergiodavies.bughex.game
 
 import io.github.sergiodavies.bughex.engine.PlayerColor
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlin.random.Random
 
 /**
@@ -102,65 +105,85 @@ object GameStrings {
 }
 
 /**
- * The saved games, newest first, in the app's settings store: an index of ids under [KEY_INDEX]
- * and one entry per game. At most [MAX_GAMES] are kept; the oldest go first.
+ * The saved games, one small file per game in [dir] (`<id>.game`, the fields of [SavedGame] one per
+ * line). Saving after a move rewrites only that game's file, so the number of games kept doesn't
+ * slow play down and there is no limit: games stay until they end or the player deletes them.
+ * Games kept by earlier versions in the settings [store] move here the first time.
  */
-class SavedGames(private val store: KeyValueStore) {
+class SavedGames(private val store: KeyValueStore, private val dir: File) {
     init {
-        migrateSingleSave()
+        migrateFromStore()
     }
 
-    fun list(): List<SavedGame> = ids().mapNotNull(::get).sortedByDescending { it.updated }
+    /** All saved games, most recently played first. Unreadable files are skipped. */
+    fun list(): List<SavedGame> =
+        dir.listFiles { f -> f.isFile && f.name.endsWith(SUFFIX) }.orEmpty()
+            .mapNotNull { f -> runCatching { SavedGame.decode(f.readText()) }.getOrNull() }
+            .sortedByDescending { it.updated }
 
-    fun get(id: String): SavedGame? = store.getString(KEY_PREFIX + id)?.let(SavedGame::decode)
+    fun get(id: String): SavedGame? = fileOf(id)?.takeIf { it.isFile }?.let { f -> runCatching { SavedGame.decode(f.readText()) }.getOrNull() }
 
     fun put(game: SavedGame) {
-        val ids = listOf(game.id) + ids().filter { it != game.id }
-        val kept = ids.take(MAX_GAMES)
-        val dropped = ids.drop(MAX_GAMES)
-        store.put(
-            buildMap {
-                put(KEY_PREFIX + game.id, game.encode())
-                put(KEY_INDEX, kept.joinToString(","))
-                for (d in dropped) put(KEY_PREFIX + d, null)
-            },
-        )
+        val file = fileOf(game.id) ?: return
+        dir.mkdirs()
+        // Written to a temporary file and renamed, so a crash can't leave half a game behind
+        val tmp = File(dir, file.name + ".tmp")
+        tmp.writeText(game.encode())
+        try {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: Exception) {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
     fun delete(id: String) {
-        if (id !in ids()) return
-        store.put(mapOf(KEY_PREFIX + id to null, KEY_INDEX to ids().filter { it != id }.joinToString(",")))
+        fileOf(id)?.delete()
     }
 
-    private fun ids(): List<String> = store.getString(KEY_INDEX).orEmpty().split(',').filter { it.isNotBlank() }
+    /** The file for a game id; null for an id that isn't a plain name (ids come from other devices too). */
+    private fun fileOf(id: String): File? = if (ID_PATTERN.matches(id)) File(dir, id + SUFFIX) else null
 
-    /** Version 0.2 and earlier kept one game under "game", "mode", "level" and "human". */
-    private fun migrateSingleSave() {
-        val gameString = store.getString(OLD_GAME) ?: return
-        val mode = runCatching { GameMode.valueOf(store.getString(OLD_MODE)!!) }.getOrDefault(GameMode.PassAndPlay)
-        val level = runCatching { AiLevel.valueOf(store.getString(OLD_LEVEL)!!) }.getOrDefault(AiLevel.Medium)
-        val human = store.getInt(OLD_HUMAN, PlayerColor.White)
-        val now = System.currentTimeMillis()
-        if (mode != GameMode.Network) {
-            put(
-                SavedGame(
-                    id = SavedGame.newId(),
-                    mode = mode,
-                    gameString = gameString,
-                    localColors = if (mode == GameMode.VsAi) setOf(human) else setOf(PlayerColor.White, PlayerColor.Black),
-                    aiLevel = level,
-                    created = now,
-                    updated = now,
-                ),
-            )
+    /**
+     * Version 0.2 kept one game under "game", "mode", "level" and "human"; development builds of 0.3
+     * kept the list in the store under "saves" and "save.<id>". Both move to files.
+     */
+    private fun migrateFromStore() {
+        val removed = LinkedHashMap<String, Any?>()
+        store.getString(OLD_INDEX)?.let { index ->
+            for (id in index.split(',').filter { it.isNotBlank() }) {
+                store.getString(OLD_PREFIX + id)?.let(SavedGame::decode)?.let(::put)
+                removed[OLD_PREFIX + id] = null
+            }
+            removed[OLD_INDEX] = null
         }
-        store.put(mapOf(OLD_GAME to null, OLD_MODE to null, OLD_LEVEL to null, OLD_HUMAN to null))
+        store.getString(OLD_GAME)?.let { gameString ->
+            val mode = runCatching { GameMode.valueOf(store.getString(OLD_MODE)!!) }.getOrDefault(GameMode.PassAndPlay)
+            val level = runCatching { AiLevel.valueOf(store.getString(OLD_LEVEL)!!) }.getOrDefault(AiLevel.Medium)
+            val human = store.getInt(OLD_HUMAN, PlayerColor.White)
+            val now = System.currentTimeMillis()
+            if (mode != GameMode.Network) {
+                put(
+                    SavedGame(
+                        id = SavedGame.newId(),
+                        mode = mode,
+                        gameString = gameString,
+                        localColors = if (mode == GameMode.VsAi) setOf(human) else setOf(PlayerColor.White, PlayerColor.Black),
+                        aiLevel = level,
+                        created = now,
+                        updated = now,
+                    ),
+                )
+            }
+            for (k in listOf(OLD_GAME, OLD_MODE, OLD_LEVEL, OLD_HUMAN)) removed[k] = null
+        }
+        if (removed.isNotEmpty()) store.put(removed)
     }
 
     companion object {
-        const val MAX_GAMES = 50
-        private const val KEY_INDEX = "saves"
-        private const val KEY_PREFIX = "save."
+        private const val SUFFIX = ".game"
+        private val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
+        private const val OLD_INDEX = "saves"
+        private const val OLD_PREFIX = "save."
         private const val OLD_GAME = "game"
         private const val OLD_MODE = "mode"
         private const val OLD_LEVEL = "level"

@@ -64,10 +64,11 @@ class DesktopStorageTest {
         PropertiesStore(File(dirs.config, DesktopStore.CONFIG_FILE))
             .put(mapOf("game" to "Base;InProgress;White[2];wG1;bG1 wG1-", "mode" to "PassAndPlay", "level" to "Medium", "human" to 0))
         val store = DesktopStore(dirs)
-        assertEquals(listOf("Base;InProgress;White[2];wG1;bG1 wG1-"), SavedGames(store).list().map { it.gameString })
+        assertEquals(listOf("Base;InProgress;White[2];wG1;bG1 wG1-"), SavedGames(store, File(dirs.data, "games")).list().map { it.gameString })
         val config = PropertiesStore(File(dirs.config, DesktopStore.CONFIG_FILE))
         assertNull(config.getString("game"))
         assertTrue(config.keys().isEmpty())
-        assertTrue(File(dirs.data, DesktopStore.DATA_FILE).readText().contains("save."))
+        assertEquals(1, File(dirs.data, "games").listFiles()!!.count { it.name.endsWith(".game") })
+        assertFalse(File(dirs.data, DesktopStore.DATA_FILE).readText().contains("game="))
     }
 }

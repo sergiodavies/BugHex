@@ -48,13 +48,13 @@ class SavedGamesTest {
     private fun app(name: String): GameController {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         scopes.add(scope)
-        return GameController(scope, DesktopPlatform(PropertiesStore(File(dir, "$name.properties")))).also { controllers.add(it) }
+        return GameController(scope, DesktopPlatform(PropertiesStore(File(dir, "$name.properties")), File(dir, "$name-games"))).also { controllers.add(it) }
     }
 
     /** Closes an app instance: what happens to the game when the app is killed. */
     private fun close(c: GameController) = onUi { c.dispose() }
 
-    private fun store(name: String) = SavedGames(PropertiesStore(File(dir, "$name.properties")))
+    private fun store(name: String) = SavedGames(PropertiesStore(File(dir, "$name.properties")), File(dir, "$name-games"))
 
     @AfterTest
     fun cleanUp() {
@@ -95,16 +95,31 @@ class SavedGamesTest {
     }
 
     @Test
-    fun storeKeepsGamesNewestFirstAndDropsTheOldest() {
+    fun oneFilePerGameNewestFirstAndNoLimit() {
         val s = store("plain")
         val now = System.currentTimeMillis()
-        for (i in 0 until SavedGames.MAX_GAMES + 3) {
+        repeat(120) { i ->
             s.put(SavedGame("g$i", GameMode.PassAndPlay, "Base;NotStarted;White[1]", setOf(0, 1), created = now, updated = now + i))
         }
         val list = s.list()
-        assertEquals(SavedGames.MAX_GAMES, list.size)
-        assertEquals("g${SavedGames.MAX_GAMES + 2}", list.first().id)
-        assertNull(s.get("g0"))
+        assertEquals(120, list.size) // nothing is thrown away
+        assertEquals("g119", list.first().id)
+        assertEquals("g0", list.last().id)
+        assertEquals(120, File(dir, "plain-games").listFiles()!!.count { it.name.endsWith(".game") })
+
+        // Saving a game again rewrites only its own file
+        val before = File(dir, "plain-games/g5.game").lastModified()
+        val other = File(dir, "plain-games/g6.game").readText()
+        Thread.sleep(20)
+        s.put(s.get("g5")!!.copy(gameString = "Base;InProgress;White[1];wG1", updated = now + 1000))
+        assertEquals("g5", s.list().first().id)
+        assertEquals(other, File(dir, "plain-games/g6.game").readText())
+        assertTrue(File(dir, "plain-games/g5.game").lastModified() >= before)
+
+        // An id that isn't a plain name (it may come from another device) never becomes a path
+        s.put(SavedGame("../escape", GameMode.PassAndPlay, "Base;NotStarted;White[1]", setOf(0, 1), created = now, updated = now))
+        assertFalse(File(dir, "escape.game").exists())
+        assertNull(s.get("../escape"))
 
         val net = SavedGame("n1", GameMode.Network, "Base+P;InProgress;White[2];wG1;bG1 wG1-", setOf(1), AiLevel.Hard, 5, 6,
             isHost = false, peerName = "BugHex lagrange\nx", lastAddress = "10.0.0.5", lastPort = 47474)
@@ -115,11 +130,26 @@ class SavedGamesTest {
         assertNull(s.get("n1"))
     }
 
+    /** Development builds of 0.3 kept the list in the settings store: it moves to files. */
+    @Test
+    fun theListInTheSettingsStoreMovesToFiles() {
+        val props = PropertiesStore(File(dir, "dev.properties"))
+        val g = SavedGame("devgame", GameMode.VsAi, "Base;InProgress;White[2];wG1;bG1 wG1-", setOf(0), AiLevel.Easy, 1, 2)
+        // The text the store used to hold for that game
+        val encoded = listOf("v=1", "id=devgame", "mode=VsAi", "game=${g.gameString}", "colors=0", "level=Easy", "created=1", "updated=2").joinToString("\n")
+        props.put(mapOf("saves" to "devgame", "save.devgame" to encoded, "device_id" to "keepme"))
+        val games = SavedGames(props, File(dir, "dev-games")).list()
+        assertEquals(listOf(g), games)
+        assertNull(props.getString("saves"))
+        assertNull(props.getString("save.devgame"))
+        assertEquals("keepme", props.getString("device_id"))
+    }
+
     @Test
     fun theSingleSaveOfVersion02IsKept() {
         val props = PropertiesStore(File(dir, "old.properties"))
         props.put(mapOf("game" to "Base+M;InProgress;White[2];wQ;bQ wQ-", "mode" to "VsAi", "level" to "Hard", "human" to 1))
-        val games = SavedGames(props).list()
+        val games = SavedGames(props, File(dir, "old-games")).list()
         assertEquals(1, games.size)
         assertEquals(GameMode.VsAi, games[0].mode)
         assertEquals(AiLevel.Hard, games[0].aiLevel)

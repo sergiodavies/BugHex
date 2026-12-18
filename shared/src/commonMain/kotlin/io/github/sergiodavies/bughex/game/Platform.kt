@@ -55,6 +55,8 @@ data class DeviceWords(
 /** What the shared game code needs from the platform it runs on. */
 interface GamePlatform {
     val store: KeyValueStore
+    /** Folder for the saved games, one file each (the app's private files on Android, the data folder on computers). */
+    val savedGamesDir: java.io.File
     /** Name other devices see for this one until the player chooses another: the phone's model, the computer's name. */
     val defaultDeviceName: String
     val words: DeviceWords

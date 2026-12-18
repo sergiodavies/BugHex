@@ -53,7 +53,13 @@ class PropertiesStore(private val file: File) : KeyValueStore {
 
 }
 
-class DesktopPlatform(override val store: KeyValueStore = DesktopStore(DesktopDirs.forThisSystem())) : GamePlatform {
+class DesktopPlatform(
+    override val store: KeyValueStore,
+    /** In the data folder: ~/.local/share/bughex/games, %LOCALAPPDATA%\BugHex\games. */
+    override val savedGamesDir: File,
+) : GamePlatform {
+    constructor(dirs: DesktopDirs = DesktopDirs.forThisSystem()) : this(DesktopStore(dirs), File(dirs.data, "games"))
+
     override val defaultDeviceName: String by lazy { computerName() }
     override val words = DeviceWords.Computer
     override fun advertiser(): ServiceAdvertiser = MdnsAdvertiser()

@@ -35,6 +35,7 @@ class SharedPrefsStore(context: Context) : KeyValueStore {
 
 class AndroidPlatform(private val context: Context) : GamePlatform {
     override val store = SharedPrefsStore(context)
+    override val savedGamesDir = java.io.File(context.filesDir, "games")
     override val defaultDeviceName: String get() = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android phone"
     override val words = DeviceWords.Phone
     override fun advertiser(): ServiceAdvertiser = NsdAdvertiser(context)

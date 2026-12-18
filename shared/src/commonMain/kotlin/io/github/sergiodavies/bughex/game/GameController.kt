@@ -88,7 +88,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
 
     private val words get() = platform.words
 
-    private val saves = SavedGames(platform.store)
+    private val saves = SavedGames(platform.store, platform.savedGamesDir)
     private val _savedGames = MutableStateFlow(saves.list())
 
     /** Games that can be resumed, most recently played first. */

@@ -72,7 +72,7 @@ fun main(args: Array<String>) {
     }
     // The UI thread is Swing's; Dispatchers.Main runs there (kotlinx-coroutines-swing).
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    val platform = DesktopPlatform(DesktopStore(DesktopDirs.forThisSystem(profile)))
+    val platform = DesktopPlatform(DesktopDirs.forThisSystem(profile))
     val game = GameController(scope, platform)
     val back = BackDispatcher()
     val icon = loadIcon()

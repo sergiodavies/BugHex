@@ -7,6 +7,9 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
 - New: every game is saved after each move (against the computer, on one device, and network
   games on both devices), and a *Saved games* screen lists them to resume or delete. *Continue*
   on the home screen resumes the most recent one. The one game saved by earlier versions is kept.
+  Each game is a small file of its own (in the app's private storage on Android, in the data
+  folder on computers), so saving a move touches only that game and there is no limit on how many
+  are kept: a game stays until it ends or is deleted.
 - New: network games can be resumed after the connection dropped or either app was closed. The
   device that hosted the game hosts it again from *Saved games*, the other rejoins, and they
   continue from the more advanced copy (or the host's, if the copies disagree).

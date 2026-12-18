@@ -35,7 +35,7 @@ class DesktopNetworkTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val dir: File = Files.createTempDirectory("bughex-test").toFile()
 
-    private fun controller(name: String) = GameController(scope, DesktopPlatform(PropertiesStore(File(dir, "$name.properties"))))
+    private fun controller(name: String) = GameController(scope, DesktopPlatform(PropertiesStore(File(dir, "$name.properties")), File(dir, "$name-games")))
 
     @AfterTest
     fun cleanUp() {

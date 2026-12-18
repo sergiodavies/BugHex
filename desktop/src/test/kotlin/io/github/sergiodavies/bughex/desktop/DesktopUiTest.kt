@@ -44,7 +44,7 @@ class DesktopUiTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val dir: File = Files.createTempDirectory("bughex-ui").toFile()
-    private val platform = DesktopPlatform(PropertiesStore(File(dir, "settings.properties")))
+    private val platform = DesktopPlatform(PropertiesStore(File(dir, "settings.properties")), File(dir, "settings-games"))
     private val game = GameController(scope, platform)
     private val back = BackDispatcher()
 
@@ -126,14 +126,14 @@ class DesktopUiTest {
     /** The saved games list with one game of each kind, and deleting one. */
     @Test
     fun savedGamesOfEachKind() {
-        val store = io.github.sergiodavies.bughex.game.SavedGames(PropertiesStore(File(dir, "settings.properties")))
+        val store = io.github.sergiodavies.bughex.game.SavedGames(PropertiesStore(File(dir, "settings.properties")), File(dir, "settings-games"))
         val t = System.currentTimeMillis()
         store.put(io.github.sergiodavies.bughex.game.SavedGame("a", GameMode.VsAi, "Base+MLP;InProgress;White[3];wS1;bA1 wS1/;wQ -wS1;bQ bA1/", setOf(0), AiLevel.Hard, t, t - 86_400_000))
         store.put(io.github.sergiodavies.bughex.game.SavedGame("b", GameMode.Network, STACKED_GAME, setOf(1), AiLevel.Medium, t, t - 3_600_000,
             transport = io.github.sergiodavies.bughex.game.Transport.Wifi, isHost = false, peerName = "BugHex lagrange", lastAddress = "10.0.0.5", lastPort = 47474))
         store.put(io.github.sergiodavies.bughex.game.SavedGame("c", GameMode.Network, "Base;InProgress;White[2];wG1;bG1 wG1-", setOf(0), AiLevel.Medium, t, t,
             transport = io.github.sergiodavies.bughex.game.Transport.Bluetooth, isHost = true, peerName = "Zenfone 8 Flip"))
-        val fresh = GameController(scope, DesktopPlatform(PropertiesStore(File(dir, "settings.properties"))))
+        val fresh = GameController(scope, DesktopPlatform(PropertiesStore(File(dir, "settings.properties")), File(dir, "settings-games")))
         rule.setContent { DesktopContent(fresh, platform, back) }
         rule.onNodeWithText("Continue: host the game with Zenfone 8 Flip again").assertExists()
         rule.onNodeWithText("Saved games (3)").performClick()
@@ -197,7 +197,7 @@ class DesktopUiTest {
         shot("desktop-06-vs-computer")
 
         // Saved where the next start of the app finds it
-        val saved = io.github.sergiodavies.bughex.game.SavedGames(PropertiesStore(File(dir, "settings.properties"))).list()
+        val saved = io.github.sergiodavies.bughex.game.SavedGames(PropertiesStore(File(dir, "settings.properties")), File(dir, "settings-games")).list()
         assertEquals(1, saved.size)
         assertEquals(game.ui.value.snapshot.gameString, saved[0].gameString)
         assertEquals(GameMode.VsAi, saved[0].mode)

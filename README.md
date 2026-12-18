@@ -81,13 +81,13 @@ Each includes its own Java runtime; nothing else needs installing. The installer
 signed, so Windows SmartScreen will warn about an unknown publisher the first time: choose
 *More info*, then *Run anyway*. On Linux, BugHex appears in the Games menu.
 
-The desktop app keeps its preferences (the device name) and its data (installation id, saved
-games) where each system expects them:
+The desktop app keeps its preferences (the device name) and its data (installation id, and the
+saved games, one small file each in `games`) where each system expects them:
 
 | | Linux | Windows |
 |---|---|---|
 | Preferences | `~/.config/bughex/settings.properties` (or `$XDG_CONFIG_HOME/bughex`) | `%APPDATA%\BugHex\settings.properties` |
-| Data | `~/.local/share/bughex/data.properties` (or `$XDG_DATA_HOME/bughex`) | `%LOCALAPPDATA%\BugHex\data.properties` |
+| Data | `~/.local/share/bughex/` (or `$XDG_DATA_HOME/bughex`): `data.properties` and `games/` | `%LOCALAPPDATA%\BugHex\`: `data.properties` and `games\` |
 
 On Windows the data is in the local AppData, which doesn't roam between computers, so each
 computer keeps its own installation id. For debugging, `BugHex --profile NAME` uses separate
