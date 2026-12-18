@@ -29,7 +29,7 @@ dependencies {
     runtimeOnly("org.slf4j:slf4j-nop:2.0.17")
 
     testImplementation(kotlin("test"))
-    testImplementation(compose.desktop.uiTestJUnit4)
+    testImplementation("org.jetbrains.compose.ui:ui-test-junit4:1.10.3")
 }
 
 // The version, readable at runtime for the About box
