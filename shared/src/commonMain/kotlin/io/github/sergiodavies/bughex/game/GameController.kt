@@ -146,6 +146,35 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
 
     private var rejoinJob: Job? = null
 
+    private val hosts = Hosts(platform.store)
+    private val _knownHosts = MutableStateFlow(hosts.known())
+    private val _recentHosts = MutableStateFlow(hosts.recent())
+
+    /** Hosts the player set up, to join by address (where games can't be found automatically, e.g. over a VPN on a phone). */
+    val knownHosts: StateFlow<List<KnownHost>> = _knownHosts.asStateFlow()
+
+    /** Hosts joined recently, newest first. */
+    val recentHosts: StateFlow<List<KnownHost>> = _recentHosts.asStateFlow()
+
+    /** Adds one of the player's hosts, or replaces [replacing] with it. */
+    fun saveKnownHost(host: KnownHost, replacing: KnownHost? = null) {
+        hosts.saveKnown(host.copy(name = host.name.trim().ifEmpty { host.address }, address = host.address.trim()), replacing)
+        _knownHosts.value = hosts.known()
+    }
+
+    fun removeKnownHost(host: KnownHost) {
+        hosts.removeKnown(host)
+        _knownHosts.value = hosts.known()
+    }
+
+    fun forgetRecentHost(host: KnownHost) {
+        hosts.forgetRecent(host)
+        _recentHosts.value = hosts.recent()
+    }
+
+    /** Joins a known or recent host: at its address, or found by its installation id if it moved. */
+    fun joinHost(host: KnownHost) = rejoinWifi(host.address, host.port, host.peerId, host.name)
+
     private val engineConfig: EngineConfig by lazy { EngineConfig.loadDefault() }
 
     private var board = Board(GameType.BaseMLP)
@@ -655,6 +684,12 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
                 }
                 // The other device's chosen name reads better in the saved games list than an address
                 _net.update { it?.copy(peerName = m.name ?: it.peerName, peerId = m.id ?: it.peerId) }
+                val joined = _net.value
+                if (joined != null && !joined.isHost && joined.transport == Transport.Wifi && joined.lastAddress != null && joined.lastPort > 0) {
+                    hosts.joined(KnownHost(joined.peerName ?: joined.lastAddress, joined.lastAddress, joined.lastPort, joined.peerId, System.currentTimeMillis()))
+                    _recentHosts.value = hosts.recent()
+                    _knownHosts.value = hosts.known()
+                }
                 if (n.isHost) sendStart()
             }
             is Message.Start -> if (!n.isHost) onStart(m)

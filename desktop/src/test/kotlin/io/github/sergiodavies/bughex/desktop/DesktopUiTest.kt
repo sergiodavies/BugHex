@@ -149,6 +149,47 @@ class DesktopUiTest {
         fresh.dispose()
     }
 
+    /** The player's hosts and recent ones on the join screen: join, add, edit, save a recent one. */
+    @Test
+    fun knownAndRecentHosts() {
+        val joined = ArrayList<io.github.sergiodavies.bughex.game.KnownHost>()
+        val saved = ArrayList<Pair<io.github.sergiodavies.bughex.game.KnownHost, io.github.sergiodavies.bughex.game.KnownHost?>>()
+        val home = io.github.sergiodavies.bughex.game.KnownHost("Study PC (ZeroTier)", "172.16.0.1", 47474)
+        val recent = io.github.sergiodavies.bughex.game.KnownHost("Zenfone 8 Flip", "172.16.0.23", 47474)
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(io.github.sergiodavies.bughex.ui.LocalAppInfo provides desktopAppInfo) {
+                io.github.sergiodavies.bughex.ui.BugHexTheme {
+                    androidx.compose.material3.Surface {
+                        io.github.sergiodavies.bughex.ui.JoinWifiLobby(
+                            net = null,
+                            discover = { _ -> io.github.sergiodavies.bughex.game.Stoppable {} },
+                            onJoin = { _, _ -> },
+                            onCancel = {},
+                            knownHosts = listOf(home),
+                            recentHosts = listOf(recent, home),
+                            onJoinHost = { joined.add(it) },
+                            onSaveHost = { h, r -> saved.add(h to r) },
+                        )
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Study PC (ZeroTier)").assertExists()
+        rule.onNodeWithText("Recent").assertExists()
+        assertEquals(1, rule.onAllNodesWithText("172.16.0.1:47474").fetchSemanticsNodes().size) // not repeated under Recent
+        shot("desktop-13-hosts")
+
+        rule.onNodeWithText("Study PC (ZeroTier)").performClick()
+        rule.runOnIdle { assertEquals(listOf(home), joined) }
+
+        rule.onNodeWithText("Save").performClick()
+        rule.runOnIdle { assertEquals<List<Pair<io.github.sergiodavies.bughex.game.KnownHost, io.github.sergiodavies.bughex.game.KnownHost?>>>(listOf(recent to null), saved) }
+
+        rule.onNodeWithText("Add host").performClick()
+        rule.onNodeWithText("Add a host").assertExists()
+        shot("desktop-14-add-host")
+    }
+
     /** A host with addresses on two networks: the player can join through any of them. */
     @Test
     fun joiningAHostWithSeveralAddresses() {
@@ -170,6 +211,7 @@ class DesktopUiTest {
                 }
             }
         }
+        rule.onNodeWithText("Your hosts").assertExists()
         rule.onNodeWithText("192.168.240.3:47474").assertExists()
         rule.onNodeWithText("10.0.0.5:47474").assertExists()
         shot("desktop-08-join-choose-address")

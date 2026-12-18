@@ -3,6 +3,15 @@
 
 package io.github.sergiodavies.bughex.ui
 
+import io.github.sergiodavies.bughex.game.KnownHost
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -101,7 +110,16 @@ fun JoinWifiLobby(
     onCancel: () -> Unit,
     /** This device's saved network games it joined, by game id: a host offering one is marked. */
     savedGames: Map<String, SavedGame> = emptyMap(),
+    knownHosts: List<KnownHost> = emptyList(),
+    recentHosts: List<KnownHost> = emptyList(),
+    onJoinHost: (KnownHost) -> Unit = { onJoin(listOf(it.address), it.port) },
+    /** Adds a host to the player's list, or replaces the second one with it. */
+    onSaveHost: (KnownHost, KnownHost?) -> Unit = { _, _ -> },
+    onRemoveHost: (KnownHost) -> Unit = {},
+    onForgetRecent: (KnownHost) -> Unit = {},
 ) {
+    // The host being added or edited: (new values, the entry they replace)
+    var editing by remember { mutableStateOf<Pair<KnownHost, KnownHost?>?>(null) }
     val w = LocalAppInfo.current.words
     var peers by remember { mutableStateOf<List<LanPeer>>(emptyList()) }
     var address by rememberSaveable { mutableStateOf("") }
@@ -115,6 +133,17 @@ fun JoinWifiLobby(
     LobbyColumn {
         Text("Join a game on the ${if (w.lanName == "Wi-Fi") "Wi-Fi" else "network"}", style = MaterialTheme.typography.headlineSmall)
         ConnectionStatus(net)
+        HostsSection(
+            known = knownHosts,
+            recent = recentHosts,
+            onJoin = onJoinHost,
+            onAdd = { editing = KnownHost("", "", DEFAULT_PORT) to null },
+            onEdit = { editing = it to it },
+            onRemove = onRemoveHost,
+            onSaveRecent = { onSaveHost(it, null) },
+            onForgetRecent = onForgetRecent,
+        )
+        HorizontalDivider()
         Text("Games on this network", style = MaterialTheme.typography.titleMedium)
         if (peers.isEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -153,13 +182,122 @@ fun JoinWifiLobby(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
         OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Port") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-        Button(
-            onClick = { onJoin(listOf(address), port.toIntOrNull() ?: DEFAULT_PORT) },
-            enabled = address.isNotEmpty() && (port.toIntOrNull() ?: 0) in 1..65535,
-        ) { Text("Connect") }
+        val manualValid = KnownHost.isValidAddress(address) && (port.toIntOrNull() ?: 0) in 1..65535
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onJoin(listOf(address), port.toIntOrNull() ?: DEFAULT_PORT) }, enabled = manualValid) { Text("Connect") }
+            OutlinedButton(
+                onClick = { editing = KnownHost("", address, port.toIntOrNull() ?: DEFAULT_PORT) to null },
+                enabled = manualValid,
+            ) { Text("Save as one of your hosts") }
+        }
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onCancel) { Text("Cancel") }
     }
+
+    editing?.let { (host, replacing) ->
+        HostDialog(host, isNew = replacing == null, onDismiss = { editing = null }, onSave = { onSaveHost(it, replacing); editing = null })
+    }
+}
+
+/**
+ * The player's hosts and the recently joined ones, to join with one tap where games can't be found
+ * automatically (for example a phone on a VPN such as ZeroTier, which gets no multicast).
+ */
+@Composable
+private fun HostsSection(
+    known: List<KnownHost>,
+    recent: List<KnownHost>,
+    onJoin: (KnownHost) -> Unit,
+    onAdd: () -> Unit,
+    onEdit: (KnownHost) -> Unit,
+    onRemove: (KnownHost) -> Unit,
+    onSaveRecent: (KnownHost) -> Unit,
+    onForgetRecent: (KnownHost) -> Unit,
+) {
+    var confirmRemove by remember { mutableStateOf<KnownHost?>(null) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Your hosts", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        TextButton(onClick = onAdd) { Text("Add host") }
+    }
+    if (known.isEmpty()) {
+        Text(
+            "Hosts you join often, by address: useful where games aren't found by themselves, such as over a VPN on a phone.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    for (h in known) {
+        HostRow(h, onJoin) {
+            IconButton(onClick = { onEdit(h) }) { Icon(Icons.Filled.Edit, contentDescription = "Edit ${h.name}") }
+            IconButton(onClick = { confirmRemove = h }) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${h.name}") }
+        }
+    }
+    val recentOnly = recent.filterNot { r -> known.any { it.sameAs(r) } }
+    if (recentOnly.isNotEmpty()) {
+        Text("Recent", style = MaterialTheme.typography.titleMedium)
+        for (h in recentOnly) {
+            HostRow(h, onJoin) {
+                TextButton(onClick = { onSaveRecent(h) }) { Text("Save") }
+                IconButton(onClick = { onForgetRecent(h) }) { Icon(Icons.Filled.Close, contentDescription = "Forget ${h.name}") }
+            }
+        }
+    }
+    confirmRemove?.let { h ->
+        AlertDialog(
+            onDismissRequest = { confirmRemove = null },
+            title = { Text("Remove ${h.name}?") },
+            text = { Text("${h.address}:${h.port} will no longer be in your hosts.") },
+            confirmButton = { TextButton(onClick = { onRemove(h); confirmRemove = null }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun HostRow(h: KnownHost, onJoin: (KnownHost) -> Unit, actions: @Composable () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { onJoin(h) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(h.name, style = MaterialTheme.typography.bodyLarge)
+            Text("${h.address}:${h.port}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        actions()
+    }
+}
+
+/** Adding or editing one of the player's hosts: a name, an address (or host name) and a port. */
+@Composable
+private fun HostDialog(host: KnownHost, isNew: Boolean, onDismiss: () -> Unit, onSave: (KnownHost) -> Unit) {
+    var name by remember { mutableStateOf(host.name) }
+    var address by remember { mutableStateOf(host.address) }
+    var port by remember { mutableStateOf(host.port.toString()) }
+    val valid = KnownHost.isValidAddress(address.trim()) && (port.toIntOrNull() ?: 0) in 1..65535
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isNew) "Add a host" else "Edit ${host.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(address, { address = it.trim() }, label = { Text("Address") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(),
+                    isError = address.isNotEmpty() && !KnownHost.isValidAddress(address))
+                OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Port") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                Text("The address the host shows when it hosts a game, e.g. its ZeroTier address. The port is usually $DEFAULT_PORT.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = {
+                onSave(host.copy(name = name.trim().ifEmpty { address.trim() }, address = address.trim(), port = port.toInt()))
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

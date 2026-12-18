@@ -14,7 +14,8 @@ import java.io.File
  * | [config]   | $XDG_CONFIG_HOME/bughex (~/.config)     | %APPDATA%\BugHex         | ~/Library/Application Support/BugHex    |
  * | [data]     | $XDG_DATA_HOME/bughex (~/.local/share)  | %LOCALAPPDATA%\BugHex    | ~/Library/Application Support/BugHex    |
  *
- * Preferences (the device name) go in [config]; the installation id and saved games in [data]. On
+ * Preferences (the device name, the player's hosts) go in [config]; the installation id, recent
+ * hosts and saved games in [data]. On
  * Windows the data is in the local, not roaming, AppData: with a roaming profile two computers would
  * otherwise share one installation id. A [profile] (for debugging, `--profile NAME`) uses a
  * `profiles/NAME` subfolder in both.
@@ -83,7 +84,7 @@ class DesktopStore(dirs: DesktopDirs) : KeyValueStore {
         const val CONFIG_FILE = "settings.properties"
         const val DATA_FILE = "data.properties"
 
-        /** Preferences: the only keys kept in the config folder. */
-        val CONFIG_KEYS = setOf("device_name")
+        /** Preferences: the only keys kept in the config folder (the device name and the player's hosts). */
+        val CONFIG_KEYS = setOf("device_name", "known_hosts")
     }
 }

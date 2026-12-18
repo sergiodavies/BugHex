@@ -100,6 +100,10 @@ through its firewall: allow it on private networks. If a game isn't found, joini
 still works, and `BugHex --check-network` (from a terminal, in the folder with the program)
 reports whether discovery works on this network.
 
+Over a VPN such as ZeroTier or WireGuard, phones can't find games by themselves: Android and iOS
+give VPN apps no multicast, which discovery needs. Join by address instead; the join screen keeps
+*Your hosts* (set up once, joined with a tap) and the *Recent* ones.
+
 ## How the port was checked
 
 The port follows Mzinga commit

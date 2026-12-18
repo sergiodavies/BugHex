@@ -43,6 +43,8 @@ fun BugHexApp(
     val savedGames by game.savedGames.collectAsState()
     val deviceName by game.deviceName.collectAsState()
     val deviceId by game.deviceIdFlow.collectAsState()
+    val knownHosts by game.knownHosts.collectAsState()
+    val recentHosts by game.recentHosts.collectAsState()
     var join by rememberSaveable { mutableStateOf(JoinKind.None) }
 
     fun proceed(req: StartRequest) {
@@ -115,6 +117,12 @@ fun BugHexApp(
                 join == JoinKind.Wifi -> JoinWifiLobby(
                     n, discover, onJoin = { addresses, p -> game.joinWifi(addresses, p) }, onCancel = leave,
                     savedGames = savedGames.filter { it.mode == GameMode.Network && !it.isHost }.associateBy { it.id },
+                    knownHosts = knownHosts,
+                    recentHosts = recentHosts,
+                    onJoinHost = game::joinHost,
+                    onSaveHost = game::saveKnownHost,
+                    onRemoveHost = game::removeKnownHost,
+                    onForgetRecent = game::forgetRecentHost,
                 )
                 join == JoinKind.Bluetooth -> bluetoothJoinLobby(n, { a, name -> game.joinBluetooth(a, name) }, leave)
                 n != null && n.isHost -> HostLobby(n, onCancel = leave, onRetry = { game.reconnect() }, bluetoothExtras = bluetoothHostExtras)
