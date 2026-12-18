@@ -101,9 +101,31 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     /** Guest: this session already sent its longer copy of the game (SYNC), so the host's next START is final. */
     private var syncSent = false
 
+    private val _deviceId = MutableStateFlow(
+        platform.store.getString(KEY_DEVICE_ID) ?: SavedGame.newId().also { platform.store.put(mapOf(KEY_DEVICE_ID to it)) },
+    )
+
     /** Random id of this installation, made on first launch: lets other devices recognise it. */
-    val deviceId: String = platform.store.getString(KEY_DEVICE_ID)
-        ?: SavedGame.newId().also { platform.store.put(mapOf(KEY_DEVICE_ID to it)) }
+    val deviceIdFlow: StateFlow<String> = _deviceId.asStateFlow()
+    val deviceId: String get() = _deviceId.value
+
+    /**
+     * Replaces the installation id (for debugging). Letters, digits, '-' and '_' only, 1 to 32
+     * characters, since it travels in HELLO and the DNS-SD TXT record. Returns false if [id] isn't
+     * valid. Other devices that saved games with this one then find it only at its last address.
+     */
+    fun setDeviceId(id: String): Boolean {
+        val clean = id.trim()
+        if (!DEVICE_ID_PATTERN.matches(clean)) return false
+        platform.store.put(mapOf(KEY_DEVICE_ID to clean))
+        _deviceId.value = clean
+        return true
+    }
+
+    /** A new random installation id (for debugging). */
+    fun newDeviceId() {
+        setDeviceId(SavedGame.newId())
+    }
 
     private val _deviceName = MutableStateFlow(platform.store.getString(KEY_DEVICE_NAME) ?: platform.defaultDeviceName)
 
@@ -788,5 +810,6 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_NAME = "device_name"
         const val MAX_NAME_LENGTH = 40
+        val DEVICE_ID_PATTERN = Regex("[A-Za-z0-9_-]{1,32}")
     }
 }

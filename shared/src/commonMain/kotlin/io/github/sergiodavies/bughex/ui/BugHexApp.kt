@@ -42,6 +42,7 @@ fun BugHexApp(
     val net by game.net.collectAsState()
     val savedGames by game.savedGames.collectAsState()
     val deviceName by game.deviceName.collectAsState()
+    val deviceId by game.deviceIdFlow.collectAsState()
     var join by rememberSaveable { mutableStateOf(JoinKind.None) }
 
     fun proceed(req: StartRequest) {
@@ -95,6 +96,8 @@ fun BugHexApp(
             onStart = ::start,
             deviceName = deviceName,
             onRename = game::setDeviceName,
+            deviceId = deviceId,
+            onSetDeviceId = { id -> if (id == null) { game.newDeviceId(); true } else game.setDeviceId(id) },
         )
 
         Screen.SavedGames -> SavedGamesScreen(

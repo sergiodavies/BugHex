@@ -71,6 +71,9 @@ fun HomeScreen(
     onStart: (StartRequest) -> Unit,
     deviceName: String = "",
     onRename: (String) -> Unit = {},
+    deviceId: String = "",
+    /** Sets the installation id (debugging); null asks for a new random one. Returns false if invalid. */
+    onSetDeviceId: (String?) -> Boolean = { true },
 ) {
     var renaming by remember { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(HomeMode.VsAi) }
@@ -203,13 +206,22 @@ fun HomeScreen(
     }
 
     if (showAbout) AboutDialog { showAbout = false }
-    if (renaming) RenameDialog(deviceName, onDone = { renaming = false }, onRename = onRename)
+    if (renaming) RenameDialog(deviceName, deviceId, onDone = { renaming = false }, onRename = onRename, onSetDeviceId = onSetDeviceId)
 }
 
 /** Choosing the name other devices see for this one. */
 @Composable
-private fun RenameDialog(current: String, onDone: () -> Unit, onRename: (String) -> Unit) {
+private fun RenameDialog(
+    current: String,
+    deviceId: String,
+    onDone: () -> Unit,
+    onRename: (String) -> Unit,
+    onSetDeviceId: (String?) -> Boolean,
+) {
     var text by remember { mutableStateOf(current) }
+    var advanced by remember { mutableStateOf(false) }
+    var idText by remember(deviceId) { mutableStateOf(deviceId) }
+    val idValid = GameController.DEVICE_ID_PATTERN.matches(idText.trim())
     val w = LocalAppInfo.current.words
     AlertDialog(
         onDismissRequest = onDone,
@@ -226,9 +238,35 @@ private fun RenameDialog(current: String, onDone: () -> Unit, onRename: (String)
                 if (w == io.github.sergiodavies.bughex.game.DeviceWords.Phone) {
                     Text("Over Bluetooth, phones looking for games see the phone's own Bluetooth name.", style = MaterialTheme.typography.bodySmall)
                 }
+                TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide advanced" else "Advanced") }
+                if (advanced) {
+                    Text(
+                        "Installation id: made at random when the app was first started, so other devices recognise this one. " +
+                            "Change it only for debugging: devices that saved games with this one will then find it only at its last address.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = idText,
+                        onValueChange = { idText = it.take(32) },
+                        singleLine = true,
+                        label = { Text("Installation id") },
+                        isError = !idValid,
+                        supportingText = { if (!idValid) Text("Letters, digits, - and _ only (1 to 32)") },
+                    )
+                    TextButton(onClick = { onSetDeviceId(null); onDone() }) { Text("New random id") }
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { onRename(text); onDone() }) { Text("Save") } },
+        confirmButton = {
+            TextButton(
+                enabled = idValid,
+                onClick = {
+                    onRename(text)
+                    if (idText.trim() != deviceId) onSetDeviceId(idText.trim())
+                    onDone()
+                },
+            ) { Text("Save") }
+        },
         dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
     )
 }

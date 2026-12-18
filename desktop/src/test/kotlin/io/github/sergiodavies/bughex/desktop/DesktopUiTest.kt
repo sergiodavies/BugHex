@@ -77,6 +77,11 @@ class DesktopUiTest {
         rule.onNodeWithText("Host a game").assertExists()
         assertEquals(0, rule.onAllNodesWithText("Bluetooth").fetchSemanticsNodes().size) // no Bluetooth on computers
         shot("desktop-02-network")
+        rule.onNodeWithText("Change").performClick()
+        rule.onNodeWithText("Advanced").performClick()
+        rule.onNodeWithText("Installation id").assertExists()
+        shot("desktop-12-name-and-id")
+        rule.onNodeWithText("Cancel").performClick()
 
         onUi { assertTrue(game.loadGame(STACKED_GAME, GameMode.PassAndPlay)) }
         rule.waitUntil(5_000) { game.screen.value == Screen.Game }

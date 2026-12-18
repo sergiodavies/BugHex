@@ -263,6 +263,14 @@ class SavedGamesTest {
         assertEquals(id, saved.peerId)
         assertEquals(guest.deviceId, onUi { again.savedGames.value.single().peerId })
 
+        // The installation id can be changed for debugging, within what HELLO and DNS-SD can carry
+        assertFalse(onUi { again.setDeviceId("has space") })
+        assertFalse(onUi { again.setDeviceId("") })
+        assertTrue(onUi { again.setDeviceId("debug-PC_1") })
+        assertEquals("debug-PC_1", app("host").deviceId) // kept across restarts
+        onUi { again.newDeviceId() }
+        assertTrue(again.deviceId != "debug-PC_1" && again.deviceId.isNotEmpty())
+
         // A blank name goes back to the default
         onUi { again.setDeviceName(" ") }
         assertEquals(DesktopPlatform().defaultDeviceName, onUi { again.deviceName.value })
