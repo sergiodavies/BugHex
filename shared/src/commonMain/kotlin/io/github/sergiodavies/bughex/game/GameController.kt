@@ -162,6 +162,12 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         _knownHosts.value = hosts.known()
     }
 
+    /** Moves one of the player's hosts up (negative [by]) or down the list. */
+    fun moveKnownHost(host: KnownHost, by: Int) {
+        hosts.moveKnown(host, by)
+        _knownHosts.value = hosts.known()
+    }
+
     fun removeKnownHost(host: KnownHost) {
         hosts.removeKnown(host)
         _knownHosts.value = hosts.known()

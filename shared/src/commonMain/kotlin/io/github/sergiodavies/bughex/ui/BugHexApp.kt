@@ -123,6 +123,7 @@ fun BugHexApp(
                     onSaveHost = game::saveKnownHost,
                     onRemoveHost = game::removeKnownHost,
                     onForgetRecent = game::forgetRecentHost,
+                    onMoveHost = game::moveKnownHost,
                 )
                 join == JoinKind.Bluetooth -> bluetoothJoinLobby(n, { a, name -> game.joinBluetooth(a, name) }, leave)
                 n != null && n.isHost -> HostLobby(n, onCancel = leave, onRetry = { game.reconnect() }, bluetoothExtras = bluetoothHostExtras)

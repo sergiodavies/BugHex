@@ -77,6 +77,18 @@ class HostsTest {
         assertEquals("pid", h.known().single().peerId)
         assertEquals("Home PC (new)", h.known().single().name)
 
+        // Moving within the list, kept in the store
+        h.saveKnown(KnownHost("B", "10.1.0.2", 47474))
+        h.saveKnown(KnownHost("C", "10.1.0.3", 47474))
+        assertEquals(listOf("Home PC (new)", "B", "C"), h.known().map { it.name })
+        h.moveKnown(h.known()[2], -1)
+        assertEquals(listOf("Home PC (new)", "C", "B"), h.known().map { it.name })
+        h.moveKnown(h.known()[1], -1)
+        h.moveKnown(h.known()[0], -1) // already first: no change
+        assertEquals(listOf("C", "Home PC (new)", "B"), Hosts(PropertiesStore(File(dir, "p.properties"))).known().map { it.name })
+        h.moveKnown(h.known()[0], 5) // past the end: goes last
+        assertEquals(listOf("Home PC (new)", "B", "C"), h.known().map { it.name })
+
         assertTrue(KnownHost.isValidAddress("172.16.0.1") && KnownHost.isValidAddress("lagrange.local"))
         assertFalse(KnownHost.isValidAddress("bad address") || KnownHost.isValidAddress("") || KnownHost.isValidAddress("a/b"))
     }

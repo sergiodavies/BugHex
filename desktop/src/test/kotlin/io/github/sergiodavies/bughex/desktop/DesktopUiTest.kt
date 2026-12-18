@@ -6,6 +6,7 @@ package io.github.sergiodavies.bughex.desktop
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -188,6 +189,51 @@ class DesktopUiTest {
         rule.onNodeWithText("Add host").performClick()
         rule.onNodeWithText("Add a host").assertExists()
         shot("desktop-14-add-host")
+    }
+
+    /** Reordering the player's hosts with the arrows; a tap doesn't join while reordering. */
+    @Test
+    fun reorderingHosts() {
+        val list = androidx.compose.runtime.mutableStateListOf(
+            io.github.sergiodavies.bughex.game.KnownHost("Study PC", "172.16.0.1", 47474),
+            io.github.sergiodavies.bughex.game.KnownHost("Kitchen tablet", "172.16.0.7", 47474),
+            io.github.sergiodavies.bughex.game.KnownHost("Zenfone 8 Flip", "172.16.0.23", 47474),
+        )
+        var joins = 0
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(io.github.sergiodavies.bughex.ui.LocalAppInfo provides desktopAppInfo) {
+                io.github.sergiodavies.bughex.ui.BugHexTheme {
+                    androidx.compose.material3.Surface {
+                        io.github.sergiodavies.bughex.ui.JoinWifiLobby(
+                            net = null,
+                            discover = { _ -> io.github.sergiodavies.bughex.game.Stoppable {} },
+                            onJoin = { _, _ -> },
+                            onCancel = {},
+                            knownHosts = list.toList(),
+                            onJoinHost = { joins++ },
+                            onMoveHost = { h, by ->
+                                val from = list.indexOf(h)
+                                val to = (from + by).coerceIn(0, list.size - 1)
+                                list.add(to, list.removeAt(from))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Reorder").performClick()
+        rule.onNodeWithContentDescription("Move Study PC up").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Move Zenfone 8 Flip down").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Move Zenfone 8 Flip up").performClick()
+        rule.onNodeWithContentDescription("Move Zenfone 8 Flip up").performClick()
+        rule.runOnIdle { assertEquals(listOf("Zenfone 8 Flip", "Study PC", "Kitchen tablet"), list.map { it.name }) }
+        rule.onNodeWithText("Study PC").performClick()
+        rule.runOnIdle { assertEquals(0, joins) }
+        shot("desktop-15-reorder-hosts")
+        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("Add host").assertExists()
+        rule.onNodeWithText("Study PC").performClick()
+        rule.runOnIdle { assertEquals(1, joins) }
     }
 
     /** A host with addresses on two networks: the player can join through any of them. */

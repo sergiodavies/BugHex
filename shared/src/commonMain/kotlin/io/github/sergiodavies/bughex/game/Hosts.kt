@@ -61,6 +61,17 @@ class Hosts(private val store: KeyValueStore) {
         store.put(mapOf(KEY_KNOWN to KnownHost.encodeList(list.distinctBy { it.address.lowercase() to it.port })))
     }
 
+    /** Moves one of the player's hosts [by] places (negative: up), within the list. */
+    fun moveKnown(host: KnownHost, by: Int) {
+        val list = known().toMutableList()
+        val from = list.indexOfFirst { it.sameAs(host) }
+        if (from < 0) return
+        val to = (from + by).coerceIn(0, list.size - 1)
+        if (to == from) return
+        list.add(to, list.removeAt(from))
+        store.put(mapOf(KEY_KNOWN to KnownHost.encodeList(list)))
+    }
+
     fun removeKnown(host: KnownHost) {
         store.put(mapOf(KEY_KNOWN to KnownHost.encodeList(known().filterNot { it.sameAs(host) })))
     }

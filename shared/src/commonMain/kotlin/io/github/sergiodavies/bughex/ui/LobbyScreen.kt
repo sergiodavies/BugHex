@@ -3,6 +3,8 @@
 
 package io.github.sergiodavies.bughex.ui
 
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import io.github.sergiodavies.bughex.game.KnownHost
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
@@ -117,6 +119,8 @@ fun JoinWifiLobby(
     onSaveHost: (KnownHost, KnownHost?) -> Unit = { _, _ -> },
     onRemoveHost: (KnownHost) -> Unit = {},
     onForgetRecent: (KnownHost) -> Unit = {},
+    /** Moves one of the player's hosts up (-1) or down (+1). */
+    onMoveHost: (KnownHost, Int) -> Unit = { _, _ -> },
 ) {
     // The host being added or edited: (new values, the entry they replace)
     var editing by remember { mutableStateOf<Pair<KnownHost, KnownHost?>?>(null) }
@@ -142,6 +146,7 @@ fun JoinWifiLobby(
             onRemove = onRemoveHost,
             onSaveRecent = { onSaveHost(it, null) },
             onForgetRecent = onForgetRecent,
+            onMove = onMoveHost,
         )
         HorizontalDivider()
         Text("Games on this network", style = MaterialTheme.typography.titleMedium)
@@ -213,11 +218,18 @@ private fun HostsSection(
     onRemove: (KnownHost) -> Unit,
     onSaveRecent: (KnownHost) -> Unit,
     onForgetRecent: (KnownHost) -> Unit,
+    onMove: (KnownHost, Int) -> Unit,
 ) {
     var confirmRemove by remember { mutableStateOf<KnownHost?>(null) }
+    // Reordering: arrows on each host instead of edit and delete
+    var reordering by remember { mutableStateOf(false) }
+    if (known.size < 2) reordering = false
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Your hosts", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        TextButton(onClick = onAdd) { Text("Add host") }
+        if (known.size >= 2) {
+            TextButton(onClick = { reordering = !reordering }) { Text(if (reordering) "Done" else "Reorder") }
+        }
+        if (!reordering) TextButton(onClick = onAdd) { Text("Add host") }
     }
     if (known.isEmpty()) {
         Text(
@@ -225,10 +237,20 @@ private fun HostsSection(
             style = MaterialTheme.typography.bodySmall,
         )
     }
-    for (h in known) {
-        HostRow(h, onJoin) {
-            IconButton(onClick = { onEdit(h) }) { Icon(Icons.Filled.Edit, contentDescription = "Edit ${h.name}") }
-            IconButton(onClick = { confirmRemove = h }) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${h.name}") }
+    for ((i, h) in known.withIndex()) {
+        // While reordering, a tap doesn't join: it would be too easy to start a game by mistake
+        HostRow(h, if (reordering) null else onJoin) {
+            if (reordering) {
+                IconButton(onClick = { onMove(h, -1) }, enabled = i > 0) {
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${h.name} up")
+                }
+                IconButton(onClick = { onMove(h, 1) }, enabled = i < known.size - 1) {
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${h.name} down")
+                }
+            } else {
+                IconButton(onClick = { onEdit(h) }) { Icon(Icons.Filled.Edit, contentDescription = "Edit ${h.name}") }
+                IconButton(onClick = { confirmRemove = h }) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${h.name}") }
+            }
         }
     }
     val recentOnly = recent.filterNot { r -> known.any { it.sameAs(r) } }
@@ -253,11 +275,11 @@ private fun HostsSection(
 }
 
 @Composable
-private fun HostRow(h: KnownHost, onJoin: (KnownHost) -> Unit, actions: @Composable () -> Unit) {
+private fun HostRow(h: KnownHost, onJoin: ((KnownHost) -> Unit)?, actions: @Composable () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable { onJoin(h) }
+            .then(if (onJoin != null) Modifier.clickable { onJoin(h) } else Modifier)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

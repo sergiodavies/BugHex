@@ -2,6 +2,11 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+- *Your hosts* can be put in any order: *Reorder* on the join screen shows arrows to move each
+  host up or down (tapping a host doesn't join it while reordering).
+
 ## [0.3.1] - 2026-12-18
 
 - New: *Your hosts* and *Recent* on the join screen. Add, edit and remove the hosts you join by
