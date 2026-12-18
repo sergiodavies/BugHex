@@ -2,6 +2,14 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
+## [0.3.1] - 2026-12-18
+
+- New: *Your hosts* and *Recent* on the join screen. Add, edit and remove the hosts you join by
+  address (name, address or host name, port), and join them with one tap; the last 8 hosts joined
+  are listed too, with a button to keep one. Useful where games aren't found automatically, such
+  as a phone on a VPN like ZeroTier: Android and iOS give VPN apps no multicast, so mDNS can't work
+  there. A host that moved is looked for by its installation id.
+
 ## [0.3.0] - 2026-12-18
 
 - New: every game is saved after each move (against the computer, on one device, and network
@@ -22,11 +30,6 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
   looking for games no longer wait for each interface in turn. Stopping network discovery takes
   about 4 s per interface, and that delayed the next host or search by as much; it now happens on
   every interface at once and never holds up anything else.
-- New: *Your hosts* and *Recent* on the join screen. Add, edit and remove the hosts you join by
-  address (name, address or host name, port), and join them with one tap; the last 8 hosts joined
-  are listed too, with a button to keep one. Useful where games aren't found automatically, such
-  as a phone on a VPN like ZeroTier: Android and iOS give VPN apps no multicast, so mDNS can't work
-  there. A host that moved is looked for by its installation id.
 - For debugging, the installation id can be seen, changed or replaced with a new random one under
   *Change* > *Advanced* on the *Two devices* tab.
 - Desktop: preferences stay in `~/.config/bughex` (Windows: `%APPDATA%\BugHex`), while the
