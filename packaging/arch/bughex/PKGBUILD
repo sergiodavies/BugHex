@@ -14,9 +14,9 @@ makedepends=('jdk21-openjdk')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
         "bughex.sh"
         "bughex.desktop")
-sha256sums=('SKIP'
-            'SKIP'
-            'SKIP')
+sha256sums=('920f7f8efdb1cae40a39cf2d2e9f278984079cd0880252d1eb96de8cde1c3197'
+            '8e8889282950e43069f86a69ace4fb3c0f1a604bb0f437d587d7b880e3735a27'
+            '0e3912d301864ce83acfbc1ab8c32bb342e016467af9ebcc3722aade6e391d37')
 
 _gradle() {
   # The Gradle wrapper downloads Gradle and the build's libraries into $srcdir, not ~/.gradle
