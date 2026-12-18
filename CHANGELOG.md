@@ -13,7 +13,9 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
 - Network games on hosts with addresses in several subnets (for example a second subnet on the
   same network, a VPN or a virtual machine bridge): the host now announces all its addresses, and
   the joining device tries those in its own subnet first, then the others. Before, a phone could
-  pick an address it couldn't reach. The host screen lists its main address first.
+  pick an address it couldn't reach. The host screen lists its main address first. When a game
+  has several addresses, the joining screen lists them all, marking the recommended one and those
+  on the same network: tapping the game tries them in that order, tapping an address uses that one.
 - The game logic and screens moved into a module shared by both apps. The Android app looks and
   behaves as before (its tests' screenshots are unchanged apart from the wording below), and keeps
   saved games.

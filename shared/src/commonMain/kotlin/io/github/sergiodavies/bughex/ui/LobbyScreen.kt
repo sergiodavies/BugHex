@@ -120,10 +120,26 @@ fun JoinWifiLobby(
                 Text("Looking… (start hosting on ${w.otherDevice})")
             }
         }
+        val subnets = remember { LanAddresses.localSubnets() }
         for (p in peers) {
-            val shown = LanAddresses.rankForJoining(p.addresses)
-            val more = if (shown.size > 1) " (+${shown.size - 1} more)" else ""
-            PeerRow(p.name, "${shown.first()}:${p.port}$more") { onJoin(shown, p.port) }
+            val ranked = LanAddresses.rankForJoining(p.addresses, subnets)
+            if (ranked.size == 1) {
+                PeerRow(p.name, "${ranked.first()}:${p.port}") { onJoin(ranked, p.port) }
+            } else {
+                // Several addresses: joining the game tries the recommended one first, then the
+                // others; or the player picks one (they may know which network works).
+                PeerRow(p.name, "Tap to join through ${ranked.first()} (recommended), or pick an address:") { onJoin(ranked, p.port) }
+                for ((i, a) in ranked.withIndex()) {
+                    val onThisNetwork = LanAddresses.isOnSubnet(a, subnets)
+                    val note = when {
+                        i == 0 && onThisNetwork -> "recommended: on the same network as ${w.thisDevice}"
+                        i == 0 -> "recommended: the host's main address"
+                        onThisNetwork -> "on the same network as ${w.thisDevice}"
+                        else -> "on another network"
+                    }
+                    AddressRow(a, p.port, note) { onJoin(listOf(a), p.port) }
+                }
+            }
         }
         HorizontalDivider()
         Text("Or join by address", style = MaterialTheme.typography.titleMedium)
@@ -152,6 +168,22 @@ fun ConnectionStatus(net: NetState?) {
         }
         net.status == NetState.Status.Connected -> Text("Connected. Waiting for the host to start the game…")
         net.error != null -> Text(net.error, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** One of a host's addresses, indented under the game, to join through that address only. */
+@Composable
+private fun AddressRow(address: String, port: Int, note: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 20.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("$address:$port", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.widthIn(min = 170.dp))
+        Spacer(Modifier.size(12.dp))
+        Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

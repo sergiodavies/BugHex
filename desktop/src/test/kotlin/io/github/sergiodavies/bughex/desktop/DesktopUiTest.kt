@@ -105,6 +105,38 @@ class DesktopUiTest {
         shot("desktop-05-about")
     }
 
+    /** A host with addresses on two networks: the player can join through any of them. */
+    @Test
+    fun joiningAHostWithSeveralAddresses() {
+        var joined: List<String>? = null
+        val peer = io.github.sergiodavies.bughex.net.LanPeer("BugHex lagrange", listOf("192.168.240.3", "10.0.0.5"), 47474, "id")
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(io.github.sergiodavies.bughex.ui.LocalAppInfo provides desktopAppInfo) {
+                io.github.sergiodavies.bughex.ui.BugHexTheme {
+                    androidx.compose.material3.Surface {
+                        io.github.sergiodavies.bughex.ui.JoinWifiLobby(
+                            net = null,
+                            discover = { report -> report(listOf(peer)); io.github.sergiodavies.bughex.game.Stoppable {} },
+                            onJoin = { addresses, port -> assertEquals(47474, port); joined = addresses },
+                            onCancel = {},
+                        )
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("192.168.240.3:47474").assertExists()
+        rule.onNodeWithText("10.0.0.5:47474").assertExists()
+        shot("desktop-08-join-choose-address")
+
+        // Picking an address joins through that one only
+        rule.onNodeWithText("10.0.0.5:47474").performClick()
+        rule.runOnIdle { assertEquals(listOf("10.0.0.5"), joined) }
+
+        // Tapping the game tries them all, recommended first
+        rule.onNodeWithText("BugHex lagrange").performClick()
+        rule.runOnIdle { assertEquals(setOf("192.168.240.3", "10.0.0.5"), joined!!.toSet()) }
+    }
+
     @Test
     fun playAgainstTheComputer() {
         rule.setContent { DesktopContent(game, platform, back) }

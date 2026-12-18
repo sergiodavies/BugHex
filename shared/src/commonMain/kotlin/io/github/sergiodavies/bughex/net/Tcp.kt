@@ -107,13 +107,17 @@ object LanAddresses {
         emptyList()
     }
 
+    /** Whether [address] is in one of [subnets] (this device's networks). */
+    fun isOnSubnet(address: String, subnets: List<Subnet> = localSubnets()): Boolean =
+        toInt(address)?.let { ip -> subnets.any { it.contains(ip) } } == true
+
     /**
      * Orders a host's [addresses] for connecting: those in one of this device's subnets first, the
      * others after, each group in the host's own order (which puts its main address first).
      */
     fun rankForJoining(addresses: List<String>, subnets: List<Subnet> = localSubnets()): List<String> {
         val unique = addresses.distinct()
-        val (near, far) = unique.partition { a -> toInt(a)?.let { ip -> subnets.any { it.contains(ip) } } == true }
+        val (near, far) = unique.partition { isOnSubnet(it, subnets) }
         return near + far
     }
 
