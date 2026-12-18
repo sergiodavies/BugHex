@@ -3,10 +3,6 @@
 
 package io.github.sergiodavies.bughex.ui
 
-import android.bluetooth.BluetoothAdapter
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,45 +35,49 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.sergiodavies.bughex.game.NetState
 import io.github.sergiodavies.bughex.game.Transport
-import io.github.sergiodavies.bughex.net.BluetoothGame
-import io.github.sergiodavies.bughex.net.BtPeer
+import io.github.sergiodavies.bughex.game.Stoppable
 import io.github.sergiodavies.bughex.net.DEFAULT_PORT
-import io.github.sergiodavies.bughex.net.LanDiscovery
+import io.github.sergiodavies.bughex.net.LanAddresses
 import io.github.sergiodavies.bughex.net.LanPeer
 
-/** Hosting: shows how the other phone can join, until it does. */
+/**
+ * Hosting: shows how the other device can join, until it does.
+ * [bluetoothExtras] adds platform controls for Bluetooth hosting (making the phone visible).
+ */
 @Composable
-fun HostLobby(net: NetState, onCancel: () -> Unit, onRetry: () -> Unit) {
-    val discoverable = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+fun HostLobby(net: NetState, onCancel: () -> Unit, onRetry: () -> Unit, bluetoothExtras: @Composable () -> Unit = {}) {
+    val w = LocalAppInfo.current.words
     LobbyColumn {
         Text("Hosting a game", style = MaterialTheme.typography.headlineSmall)
         if (net.status == NetState.Status.Waiting) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(24.dp))
                 Spacer(Modifier.size(12.dp))
-                Text("Waiting for the other phone…")
+                Text("Waiting for ${w.otherDevice}…")
             }
         }
         if (net.transport == Transport.Wifi) {
-            Text("On the other phone choose Two phones → Wi-Fi → Join a game. This game should appear in its list.")
+            Text("On the other device choose Two devices → Join a game (on a phone, pick Wi-Fi first). This game should appear in its list.")
             if (net.hostAddresses.isNotEmpty()) {
                 Text("If it doesn't, join by address:", fontWeight = FontWeight.Bold)
-                for (a in net.hostAddresses) Text("$a   port ${net.port}", style = MaterialTheme.typography.titleMedium)
+                // The address on this device's main network first; the others may suit a device
+                // on another subnet or a VPN, so they stay listed.
+                Text("${net.hostAddresses.first()}   port ${net.port}", style = MaterialTheme.typography.titleMedium)
+                if (net.hostAddresses.size > 1) {
+                    Text("Other addresses of ${w.thisDevice} (use one on the same network as ${w.otherDevice}):", style = MaterialTheme.typography.bodySmall)
+                    for (a in net.hostAddresses.drop(1)) Text("$a   port ${net.port}", style = MaterialTheme.typography.bodyMedium)
+                }
             } else {
-                Text("This phone doesn't seem to be on a network.", color = MaterialTheme.colorScheme.error)
+                Text("${w.thisDevice.replaceFirstChar { it.uppercase() }} doesn't seem to be on a network.", color = MaterialTheme.colorScheme.error)
             }
         } else {
-            Text("On the other phone choose Two phones → Bluetooth → Join a game, and pick “${net.hostAddresses.firstOrNull() ?: "this phone"}”.")
-            Text("If the phones have never been paired, make this phone visible so the other one can find it:")
-            OutlinedButton(onClick = {
-                discoverable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300))
-            }) { Text("Make this phone visible for 5 minutes") }
+            Text("On the other phone choose Two devices → Bluetooth → Join a game, and pick “${net.hostAddresses.firstOrNull() ?: "this phone"}”.")
+            bluetoothExtras()
         }
         net.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
@@ -86,43 +88,68 @@ fun HostLobby(net: NetState, onCancel: () -> Unit, onRetry: () -> Unit) {
     }
 }
 
-/** Joining over Wi-Fi: games found on the network, or an address typed by hand. */
+/**
+ * Joining over the local network: games found by [discover], or an address typed by hand.
+ * [discover] starts looking and reports what it finds (on any thread).
+ */
 @Composable
-fun JoinWifiLobby(net: NetState?, onJoin: (String, Int) -> Unit, onCancel: () -> Unit) {
-    val context = LocalContext.current
+fun JoinWifiLobby(
+    net: NetState?,
+    discover: ((List<LanPeer>) -> Unit) -> Stoppable,
+    onJoin: (addresses: List<String>, port: Int) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val w = LocalAppInfo.current.words
     var peers by remember { mutableStateOf<List<LanPeer>>(emptyList()) }
     var address by rememberSaveable { mutableStateOf("") }
     var port by rememberSaveable { mutableStateOf(DEFAULT_PORT.toString()) }
 
     DisposableEffect(Unit) {
-        val discovery = LanDiscovery(context) { found -> peers = found }
-        discovery.start()
+        val discovery = discover { found -> peers = found }
         onDispose { discovery.stop() }
     }
 
     LobbyColumn {
-        Text("Join a game on Wi-Fi", style = MaterialTheme.typography.headlineSmall)
+        Text("Join a game on the ${if (w.lanName == "Wi-Fi") "Wi-Fi" else "network"}", style = MaterialTheme.typography.headlineSmall)
         ConnectionStatus(net)
         Text("Games on this network", style = MaterialTheme.typography.titleMedium)
         if (peers.isEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(20.dp))
                 Spacer(Modifier.size(12.dp))
-                Text("Looking… (start hosting on the other phone)")
+                Text("Looking… (start hosting on ${w.otherDevice})")
             }
         }
+        val subnets = remember { LanAddresses.localSubnets() }
         for (p in peers) {
-            PeerRow(p.name, "${p.host}:${p.port}") { onJoin(p.host, p.port) }
+            val ranked = LanAddresses.rankForJoining(p.addresses, subnets)
+            if (ranked.size == 1) {
+                PeerRow(p.name, "${ranked.first()}:${p.port}") { onJoin(ranked, p.port) }
+            } else {
+                // Several addresses: joining the game tries the recommended one first, then the
+                // others; or the player picks one (they may know which network works).
+                PeerRow(p.name, "Tap to join through ${ranked.first()} (recommended), or pick an address:") { onJoin(ranked, p.port) }
+                for ((i, a) in ranked.withIndex()) {
+                    val onThisNetwork = LanAddresses.isOnSubnet(a, subnets)
+                    val note = when {
+                        i == 0 && onThisNetwork -> "recommended: on the same network as ${w.thisDevice}"
+                        i == 0 -> "recommended: the host's main address"
+                        onThisNetwork -> "on the same network as ${w.thisDevice}"
+                        else -> "on another network"
+                    }
+                    AddressRow(a, p.port, note) { onJoin(listOf(a), p.port) }
+                }
+            }
         }
         HorizontalDivider()
         Text("Or join by address", style = MaterialTheme.typography.titleMedium)
-        Text("The host phone shows its address. This also works over a VPN.", style = MaterialTheme.typography.bodySmall)
+        Text("The host shows its address. This also works over a VPN.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(address, { address = it.trim() }, label = { Text("Address") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
         OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Port") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
         Button(
-            onClick = { onJoin(address, port.toIntOrNull() ?: DEFAULT_PORT) },
+            onClick = { onJoin(listOf(address), port.toIntOrNull() ?: DEFAULT_PORT) },
             enabled = address.isNotEmpty() && (port.toIntOrNull() ?: 0) in 1..65535,
         ) { Text("Connect") }
         Spacer(Modifier.height(12.dp))
@@ -130,50 +157,8 @@ fun JoinWifiLobby(net: NetState?, onJoin: (String, Int) -> Unit, onCancel: () ->
     }
 }
 
-/** Joining over Bluetooth: paired phones, plus a scan for nearby ones. */
 @Composable
-fun JoinBluetoothLobby(net: NetState?, onJoin: (address: String, name: String) -> Unit, onCancel: () -> Unit) {
-    val context = LocalContext.current
-    var paired by remember { mutableStateOf(BluetoothGame.pairedDevices(context)) }
-    var nearby by remember { mutableStateOf<List<BtPeer>>(emptyList()) }
-    var scanning by remember { mutableStateOf(false) }
-    var scanner by remember { mutableStateOf<BluetoothGame.Scanner?>(null) }
-
-    DisposableEffect(Unit) {
-        onDispose { scanner?.stop() }
-    }
-
-    LobbyColumn {
-        Text("Join a game over Bluetooth", style = MaterialTheme.typography.headlineSmall)
-        ConnectionStatus(net)
-        Text("Start hosting on the other phone first, then pick it here.")
-        Text("Paired phones", style = MaterialTheme.typography.titleMedium)
-        if (paired.isEmpty()) Text("None. Scan for the other phone below (make it visible from its host screen).", style = MaterialTheme.typography.bodySmall)
-        for (p in paired) PeerRow(p.name, p.address) { scanner?.stop(); onJoin(p.address, p.name) }
-        HorizontalDivider()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Nearby phones", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (scanning) CircularProgressIndicator(Modifier.size(20.dp))
-        }
-        for (p in nearby.filter { n -> paired.none { it.address == n.address } }) {
-            PeerRow(p.name, p.address) { scanner?.stop(); onJoin(p.address, p.name) }
-        }
-        OutlinedButton(enabled = !scanning, onClick = {
-            scanner?.stop()
-            nearby = emptyList()
-            scanning = true
-            scanner = BluetoothGame.Scanner(context, onPeers = { nearby = it }, onFinished = {
-                scanning = false
-                paired = BluetoothGame.pairedDevices(context)
-            }).also { it.start() }
-        }) { Text(if (scanning) "Scanning…" else "Scan for nearby phones") }
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onCancel) { Text("Cancel") }
-    }
-}
-
-@Composable
-private fun ConnectionStatus(net: NetState?) {
+fun ConnectionStatus(net: NetState?) {
     when {
         net == null -> {}
         net.status == NetState.Status.Connecting -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -186,8 +171,24 @@ private fun ConnectionStatus(net: NetState?) {
     }
 }
 
+/** One of a host's addresses, indented under the game, to join through that address only. */
 @Composable
-private fun PeerRow(title: String, subtitle: String, onClick: () -> Unit) {
+private fun AddressRow(address: String, port: Int, note: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 20.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("$address:$port", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.widthIn(min = 170.dp))
+        Spacer(Modifier.size(12.dp))
+        Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun PeerRow(title: String, subtitle: String, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -200,10 +201,12 @@ private fun PeerRow(title: String, subtitle: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LobbyColumn(content: @Composable () -> Unit) {
+fun LobbyColumn(content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
+            .wrapContentWidth(Alignment.CenterHorizontally)
+            .widthIn(max = 640.dp)
             .systemBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),

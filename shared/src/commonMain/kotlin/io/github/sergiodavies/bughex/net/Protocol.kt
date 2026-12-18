@@ -4,7 +4,7 @@
 package io.github.sergiodavies.bughex.net
 
 /**
- * Line-based protocol between two phones, identical over TCP (Wi-Fi) and Bluetooth RFCOMM.
+ * Line-based protocol between two devices (phones or computers), identical over TCP and Bluetooth RFCOMM.
  * Moves travel in UHP MoveString notation and each phone checks them with its own copy of the
  * rules engine, so a faulty or out-of-sync peer can't put an illegal position on the board.
  *

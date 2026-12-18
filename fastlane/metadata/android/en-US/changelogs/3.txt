@@ -1,0 +1,1 @@
+New: BugHex now also runs on Windows and Linux, and phones can play network games against computers. The mouse wheel zooms the board and a right click shows a stack. The app otherwise looks and plays as before, and keeps your saved game.

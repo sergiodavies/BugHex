@@ -2,6 +2,32 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
+## [0.2.0] - 2026-12-18
+
+- New: BugHex for Windows and Linux, built from the same code as the Android app. It plays against
+  the computer, two players on one computer, and network games against another computer or a phone
+  (games are found automatically, or joined by address). No Bluetooth on computers.
+  Packages: Windows installer (`.msi`) and portable `.zip`; Linux `.deb`, `.rpm` and portable
+  `.tar.gz`, each with its own Java runtime.
+- New: the mouse wheel zooms the board, and a right click shows a stack, on any device with a mouse.
+- Network games on hosts with addresses in several subnets (for example a second subnet on the
+  same network, a VPN or a virtual machine bridge): the host now announces all its addresses, and
+  the joining device tries those in its own subnet first, then the others. Before, a phone could
+  pick an address it couldn't reach. The host screen lists its main address first. When a game
+  has several addresses, the joining screen lists them all, marking the recommended one and those
+  on the same network: tapping the game tries them in that order, tapping an address uses that one.
+- The game logic and screens moved into a module shared by both apps. The Android app looks and
+  behaves as before (its tests' screenshots are unchanged apart from the wording below), and keeps
+  saved games.
+- Wording: the network game option is now called "Two devices" (it was "Two phones" on Android and
+  "Network" on computers), since the other device may be a phone or a computer; the screens speak of
+  "the other device" accordingly.
+- Releases now include a `SHA256SUMS.txt` file for all packages, instead of one checksum file per
+  APK.
+
+Tested on real devices: a network game between an Android phone and a Linux computer. Not yet
+tried on a real Windows computer (built and tested only by CI).
+
 ## [0.1.1] - 2026-12-17
 
 - Fixed: after selecting a piece, tapping a highlighted cell could place or move the piece on a

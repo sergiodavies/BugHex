@@ -4,7 +4,7 @@ BugHex is a two-player strategy game played with hexagonal bug tiles, compatible
 <ul>
 <li>Against the computer, at four levels of strength</li>
 <li>Two players on one phone</li>
-<li>Two phones over Wi-Fi: the game is found automatically on the local network, or joined by address</li>
+<li>Two devices over Wi-Fi: another phone, or a computer running BugHex for Windows or Linux. The game is found automatically on the local network, or joined by address</li>
 <li>Two phones over Bluetooth, with no network at all</li>
 </ul>
 
@@ -17,6 +17,6 @@ BugHex is a two-player strategy game played with hexagonal bug tiles, compatible
 <li>Light and dark themes, portrait and landscape</li>
 </ul>
 
-No ads, no purchases, no accounts, no tracking. Two-phone games connect the phones directly: there is no server.
+No ads, no purchases, no accounts, no tracking. Games between two devices connect them directly: there is no server.
 
 Hive is a trademark of Gen42 Games. BugHex is not affiliated with or endorsed by Gen42 Games, or by Jon Thysell or the Mzinga project.

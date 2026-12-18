@@ -20,6 +20,7 @@ import io.github.sergiodavies.bughex.engine.Move
 import io.github.sergiodavies.bughex.engine.ai.EngineConfig
 import io.github.sergiodavies.bughex.game.Expansions
 import io.github.sergiodavies.bughex.game.GameMode
+import io.github.sergiodavies.bughex.game.GameController
 import io.github.sergiodavies.bughex.game.GameViewModel
 import io.github.sergiodavies.bughex.game.HostColorChoice
 import io.github.sergiodavies.bughex.game.NetState
@@ -81,7 +82,7 @@ class AppTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 
-    private val vm: GameViewModel get() = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+    private val vm: GameController get() = ViewModelProvider(rule.activity)[GameViewModel::class.java].game
 
     @org.junit.Before
     fun clearSavedGame() {
@@ -234,8 +235,8 @@ class AppTest {
 
     @Test
     fun twoPhonesScreens() {
-        rule.onNodeWithText("Two phones").performClick()
-        shot("10-two-phones")
+        rule.onNodeWithText("Two devices").performClick()
+        shot("10-two-devices")
     }
 }
 
@@ -256,8 +257,8 @@ class NetworkGameTest {
     @Test
     fun hostAndGuestPlayAGame() {
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
-        val host = GameViewModel(app)
-        val guest = GameViewModel(app)
+        val host = GameViewModel(app).game
+        val guest = GameViewModel(app).game
 
         host.hostWifi(Expansions(), HostColorChoice.Black)
         val port = host.net.value!!.port

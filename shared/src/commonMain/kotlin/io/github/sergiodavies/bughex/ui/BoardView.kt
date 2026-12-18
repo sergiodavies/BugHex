@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -38,6 +40,7 @@ import io.github.sergiodavies.bughex.engine.Move
 import io.github.sergiodavies.bughex.engine.PieceName
 import io.github.sergiodavies.bughex.engine.Position
 import io.github.sergiodavies.bughex.game.BoardSnapshot
+import kotlin.math.pow
 
 private val TargetColor = Color(0xFF2FA35B)
 private val SelectColor = Color(0xFFF0B429)
@@ -46,7 +49,7 @@ private val HintColor = Color(0xFFB04AD9)
 private val DangerColor = Color(0xFFD9483B)
 
 /**
- * The board: pinch to zoom, drag to pan, tap to select and move. It fits itself to the pieces
+ * The board: pinch (or the mouse wheel) to zoom, drag to pan, tap to select and move. It fits itself to the pieces
  * until the player zooms or pans, and again whenever [fitRequest] changes.
  */
 @Composable
@@ -101,6 +104,21 @@ fun BoardView(
     val currentOnTap by rememberUpdatedState(onTap)
     val currentOnLongPress by rememberUpdatedState(onLongPress)
 
+    fun zoomAndPan(centroid: Offset, pan: Offset, zoom: Float) {
+        if (autoFit) {
+            // Take over from the fitted view
+            val (s, o) = transform()
+            scale = s
+            offset = o
+            autoFit = false
+        }
+        val newScale = (scale * zoom).coerceIn(12f, 220f)
+        val f = newScale / scale
+        // Zoom around the fingers' centroid (or the mouse pointer), then pan
+        offset = (offset - centroid) * f + centroid + pan
+        scale = newScale
+    }
+
     fun toHex(p: Offset): Pair<Int, Int> {
         val (s, o) = transform()
         return Hex.fromPoint((p.x - o.x) / s, (p.y - o.y) / s, 1f)
@@ -112,26 +130,36 @@ fun BoardView(
             .semantics { contentDescription = "Board, ${snapshot.stacks.size} stacks in play" }
             .onSizeChanged { viewSize = it }
             .pointerInput(Unit) {
-                detectTransformGestures { centroid, pan, zoom, _ ->
-                    if (autoFit) {
-                        // Take over from the fitted view
-                        val (s, o) = transform()
-                        scale = s
-                        offset = o
-                        autoFit = false
-                    }
-                    val newScale = (scale * zoom).coerceIn(12f, 220f)
-                    val f = newScale / scale
-                    // Zoom around the fingers' centroid, then pan
-                    offset = (offset - centroid) * f + centroid + pan
-                    scale = newScale
-                }
+                detectTransformGestures { centroid, pan, zoom, _ -> zoomAndPan(centroid, pan, zoom) }
             }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { p -> val (q, r) = toHex(p); currentOnTap(q, r) },
                     onLongPress = { p -> val (q, r) = toHex(p); currentOnLongPress(q, r) },
                 )
+            }
+            .pointerInput(Unit) {
+                // Mouse: the wheel zooms around the pointer, the right button shows a stack like a long press.
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: continue
+                        when {
+                            event.type == PointerEventType.Scroll -> {
+                                val dy = change.scrollDelta.y
+                                if (dy != 0f) {
+                                    zoomAndPan(change.position, Offset.Zero, 1.15f.pow(-dy.coerceIn(-3f, 3f)))
+                                    change.consume()
+                                }
+                            }
+                            event.type == PointerEventType.Press && event.buttons.isSecondaryPressed -> {
+                                val (q, r) = toHex(change.position)
+                                currentOnLongPress(q, r)
+                                change.consume()
+                            }
+                        }
+                    }
+                }
             },
     ) {
         val (scale, offset) = transform()
