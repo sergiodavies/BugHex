@@ -93,7 +93,7 @@ class MdnsDiscovery(private val onPeers: (List<LanPeer>) -> Unit) : Stoppable {
             // The host's own list first (its main address leads), then what mDNS resolved
             val addresses = (LanTxt.parseAddresses(info.getPropertyString(LanTxt.ADDRESSES)) + resolved).distinct()
             if (addresses.isEmpty() || info.port <= 0) return
-            synchronized(lock) { peers[event.name] = LanPeer(event.name, addresses, info.port, info.getPropertyString(LanTxt.ID)) }
+            synchronized(lock) { peers[event.name] = LanPeer(event.name, addresses, info.port, info.getPropertyString(LanTxt.ID), info.getPropertyString(LanTxt.GAME)) }
             publish()
         }
     }

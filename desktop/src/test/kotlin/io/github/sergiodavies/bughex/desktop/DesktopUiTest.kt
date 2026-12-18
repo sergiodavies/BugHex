@@ -148,7 +148,8 @@ class DesktopUiTest {
     @Test
     fun joiningAHostWithSeveralAddresses() {
         var joined: List<String>? = null
-        val peer = io.github.sergiodavies.bughex.net.LanPeer("BugHex lagrange", listOf("192.168.240.3", "10.0.0.5"), 47474, "id")
+        val peer = io.github.sergiodavies.bughex.net.LanPeer("BugHex lagrange", listOf("192.168.240.3", "10.0.0.5"), 47474, "id", gameId = "g1")
+        val mine = io.github.sergiodavies.bughex.game.SavedGame("g1", GameMode.Network, "Base;InProgress;White[2];wG1;bG1 wG1-", setOf(1), created = 0, updated = 0)
         rule.setContent {
             androidx.compose.runtime.CompositionLocalProvider(io.github.sergiodavies.bughex.ui.LocalAppInfo provides desktopAppInfo) {
                 io.github.sergiodavies.bughex.ui.BugHexTheme {
@@ -158,6 +159,7 @@ class DesktopUiTest {
                             discover = { report -> report(listOf(peer)); io.github.sergiodavies.bughex.game.Stoppable {} },
                             onJoin = { addresses, port -> assertEquals(47474, port); joined = addresses },
                             onCancel = {},
+                            savedGames = mapOf("g1" to mine),
                         )
                     }
                 }
@@ -172,7 +174,7 @@ class DesktopUiTest {
         rule.runOnIdle { assertEquals(listOf("10.0.0.5"), joined) }
 
         // Tapping the game tries them all, recommended first
-        rule.onNodeWithText("BugHex lagrange").performClick()
+        rule.onNodeWithText("BugHex lagrange · your saved game (2 moves)").performClick()
         rule.runOnIdle { assertEquals(setOf("192.168.240.3", "10.0.0.5"), joined!!.toSet()) }
     }
 

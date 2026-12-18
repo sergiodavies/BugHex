@@ -231,6 +231,61 @@ class SavedGamesTest {
         assertTrue(onUi { guest.ui.value.message }!!.contains("differed"))
     }
 
+    /** HELLO carries the installation id and the chosen name, which may contain spaces. */
+    @Test
+    fun helloCarriesIdAndName() {
+        val m = Message.Hello(Message.PROTOCOL_VERSION, "k3x9", "Sergio's Zenfone 8 Flip")
+        assertEquals("HELLO bughex 2 k3x9 Sergio's Zenfone 8 Flip", m.encode())
+        assertEquals(m, Message.decode(m.encode()))
+        assertEquals(Message.Hello(2, null, null), Message.decode("HELLO bughex 2"))
+    }
+
+    /** The chosen name is kept across restarts, sent to the other device and saved there; the id never changes. */
+    @Test
+    fun chosenNameAndInstallationId() {
+        val host = app("host")
+        val id = host.deviceId
+        onUi { host.setDeviceName("  Kitchen   PC \n") }
+        assertEquals("Kitchen PC", onUi { host.deviceName.value })
+        close(host)
+        val again = app("host")
+        assertEquals(id, again.deviceId)
+        assertEquals("Kitchen PC", onUi { again.deviceName.value })
+
+        val guest = app("guest")
+        onUi { again.hostWifi(Expansions(), HostColorChoice.White) }
+        val port = onUi { again.net.value!!.port }
+        onUi { guest.joinWifi("127.0.0.1", port) }
+        waitUntil { guest.screen.value == Screen.Game && again.screen.value == Screen.Game }
+        playRandomMove(listOf(again, guest), Random(3))
+        val saved = onUi { guest.savedGames.value.single() }
+        assertEquals("Kitchen PC", saved.peerName)
+        assertEquals(id, saved.peerId)
+        assertEquals(guest.deviceId, onUi { again.savedGames.value.single().peerId })
+
+        // A blank name goes back to the default
+        onUi { again.setDeviceName(" ") }
+        assertEquals(DesktopPlatform().defaultDeviceName, onUi { again.deviceName.value })
+    }
+
+    /** The host's address changed: the guest doesn't find it there, looks for its id on the network, and rejoins. */
+    @Test
+    fun guestFindsTheHostAgainAfterItsAddressChanged() {
+        if (TcpHost.interfaceAddresses().isEmpty()) return // no network for mDNS here
+        val (gameId, _, played) = playNetworkGame(moves = 5)
+        store("guest").let { s -> s.put(s.get(gameId)!!.copy(lastAddress = "192.0.2.1")) } // an address nobody answers on
+
+        val host = app("host")
+        val guest = app("guest")
+        onUi { host.resume(gameId) }
+        onUi { guest.resume(gameId) }
+        waitUntil(40_000) { guest.screen.value == Screen.Game && host.screen.value == Screen.Game }
+        assertEquals(played, onUi { guest.ui.value.snapshot.gameString })
+        // The address that worked is remembered for next time
+        playRandomMove(listOf(host, guest), Random(9))
+        assertTrue(onUi { guest.savedGames.value.single().lastAddress } != "192.0.2.1")
+    }
+
     /** The host's side of SYNC, as a phone would send it: taken only if the host's game is the start of it. */
     @Test
     fun syncOnTheWire() {

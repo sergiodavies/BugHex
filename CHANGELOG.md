@@ -10,8 +10,11 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
 - New: network games can be resumed after the connection dropped or either app was closed. The
   device that hosted the game hosts it again from *Saved games*, the other rejoins, and they
   continue from the more advanced copy (or the host's, if the copies disagree).
-- Saved network games are listed by the other device's name, which devices now exchange when they
-  connect.
+- Each player chooses the name other devices see (*Two devices* tab, *Change*); by default the
+  phone's model or the computer's name. Saved network games are listed by that name.
+- Each installation has a random id, made on first launch (not a hardware id). A guest resuming a
+  game first tries the host's last address; if the host has moved to another address, it finds the
+  host by its id on the network. The join list marks a host offering one of your saved games.
 - The network protocol is now version 2: version 0.3 can't play network games with 0.2 or earlier
   (the newer one says so; the older one just sees the connection close). Update both devices.
 - Branches `pkgbuild-bughex` and `pkgbuild-bughex-bin` hold just the PKGBUILD of the latest release,

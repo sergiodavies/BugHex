@@ -8,8 +8,8 @@ package io.github.sergiodavies.bughex.net
  * Moves travel in UHP MoveString notation and each phone checks them with its own copy of the
  * rules engine, so a faulty or out-of-sync peer can't put an illegal position on the board.
  *
- *   HELLO bughex <version> [<name>]      both sides, first line after connecting; <name> is the
- *                                        device's name, shown in the saved games list
+ *   HELLO bughex <version> <id> <name>   both sides, first line after connecting: the app's installation
+ *                                        id (random, no spaces) and the name its user chose for the device
  *   START <hostColor> <gameId> <GameString>
  *                                        host -> guest: new game or resumed game; guest plays 1 - hostColor.
  *                                        Both devices save the game under <gameId>.
@@ -23,7 +23,7 @@ package io.github.sergiodavies.bughex.net
  *   BYE                                  orderly disconnect
  */
 sealed class Message {
-    data class Hello(val version: Int, val name: String? = null) : Message()
+    data class Hello(val version: Int, val id: String? = null, val name: String? = null) : Message()
     data class Start(val hostColor: Int, val gameId: String, val gameString: String) : Message()
     data class Sync(val gameString: String) : Message()
     data class PlayMove(val turn: Int, val moveString: String) : Message()
@@ -34,7 +34,7 @@ sealed class Message {
     data object Bye : Message()
 
     fun encode(): String = when (this) {
-        is Hello -> "HELLO bughex $version" + (name?.let { " " + it.replace('\n', ' ') } ?: "")
+        is Hello -> "HELLO bughex $version" + (id?.let { " $it" + (name?.let { n -> " " + n.replace('\n', ' ') } ?: "") } ?: "")
         is Start -> "START $hostColor $gameId $gameString"
         is Sync -> "SYNC $gameString"
         is PlayMove -> "MOVE $turn $moveString"
@@ -46,7 +46,7 @@ sealed class Message {
     }
 
     companion object {
-        /** 2: START carries a game id, HELLO the device's name, and SYNC (version 0.3). */
+        /** 2: START carries a game id, HELLO the installation id and device name, and SYNC (version 0.3). */
         const val PROTOCOL_VERSION = 2
 
         /** Returns null for unknown or malformed lines (they are ignored). */
@@ -55,8 +55,8 @@ sealed class Message {
             val parts = trimmed.split(' ', limit = 3)
             return try {
                 when (parts[0]) {
-                    "HELLO" -> trimmed.split(' ', limit = 4).let { p ->
-                        if (p.size >= 3 && p[1] == "bughex") Hello(p[2].toInt(), p.getOrNull(3)?.trim()?.ifEmpty { null }) else null
+                    "HELLO" -> trimmed.split(' ', limit = 5).let { p ->
+                        if (p.size >= 3 && p[1] == "bughex") Hello(p[2].toInt(), p.getOrNull(3), p.getOrNull(4)?.trim()?.ifEmpty { null }) else null
                     }
                     "START" -> trimmed.split(' ', limit = 4).let { p ->
                         if (p.size == 4 && p[2].isNotEmpty()) Start(p[1].toInt().also { require(it == 0 || it == 1) }, p[2], p[3]) else null

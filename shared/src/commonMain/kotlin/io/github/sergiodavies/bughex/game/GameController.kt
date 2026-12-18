@@ -14,6 +14,8 @@ import io.github.sergiodavies.bughex.net.LineConnection
 import io.github.sergiodavies.bughex.net.Message
 import io.github.sergiodavies.bughex.net.LanAddresses
 import io.github.sergiodavies.bughex.net.TcpHost
+import io.github.sergiodavies.bughex.net.LanPeer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 
 enum class Screen { Home, SavedGames, Lobby, Game }
@@ -44,6 +47,10 @@ data class NetState(
     val lastAddress: String? = null,
     val lastPort: Int = 0,
     val error: String? = null,
+    /** The other app's installation id, from its HELLO (or a saved game). */
+    val peerId: String? = null,
+    /** What a guest is doing while it connects, e.g. looking for the host on the network. */
+    val note: String? = null,
 ) {
     enum class Status { Waiting, Connecting, Connected, Disconnected }
 }
@@ -93,6 +100,29 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
 
     /** Guest: this session already sent its longer copy of the game (SYNC), so the host's next START is final. */
     private var syncSent = false
+
+    /** Random id of this installation, made on first launch: lets other devices recognise it. */
+    val deviceId: String = platform.store.getString(KEY_DEVICE_ID)
+        ?: SavedGame.newId().also { platform.store.put(mapOf(KEY_DEVICE_ID to it)) }
+
+    private val _deviceName = MutableStateFlow(platform.store.getString(KEY_DEVICE_NAME) ?: platform.defaultDeviceName)
+
+    /** The name other devices see for this one: chosen by the player, by default the phone's model or the computer's name. */
+    val deviceName: StateFlow<String> = _deviceName.asStateFlow()
+
+    /** Sets the name other devices see; a blank name goes back to the default. */
+    fun setDeviceName(name: String) {
+        val clean = name.replace(Regex("\\s+"), " ").trim().take(MAX_NAME_LENGTH)
+        if (clean.isEmpty() || clean == platform.defaultDeviceName) {
+            platform.store.remove(KEY_DEVICE_NAME)
+            _deviceName.value = platform.defaultDeviceName
+        } else {
+            platform.store.put(mapOf(KEY_DEVICE_NAME to clean))
+            _deviceName.value = clean
+        }
+    }
+
+    private var rejoinJob: Job? = null
 
     private val engineConfig: EngineConfig by lazy { EngineConfig.loadDefault() }
 
@@ -165,9 +195,12 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
                 _screen.value = Screen.Lobby
             }
             else -> {
-                val address = saved.lastAddress ?: return false
-                if (saved.transport == Transport.Bluetooth) joinBluetooth(address, saved.peerName ?: address)
-                else joinWifi(address, saved.lastPort)
+                if (saved.transport == Transport.Bluetooth) {
+                    val address = saved.lastAddress ?: return false
+                    joinBluetooth(address, saved.peerName ?: address)
+                } else {
+                    rejoinWifi(saved.lastAddress, saved.lastPort, saved.peerId, saved.peerName)
+                }
                 _screen.value = Screen.Lobby
             }
         }
@@ -420,6 +453,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
                 isHost = n?.isHost ?: false,
                 // Keep what was known before if this connection doesn't say (e.g. a host's peer name)
                 peerName = n?.peerName ?: old?.peerName,
+                peerId = n?.peerId ?: old?.peerId,
                 lastAddress = n?.lastAddress ?: old?.lastAddress,
                 lastPort = n?.lastPort?.takeIf { it > 0 } ?: old?.lastPort ?: 0,
             ),
@@ -499,6 +533,55 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         }
     }
 
+    /**
+     * Guest: rejoins a host it played with before. Tries the address it last used; if the host
+     * isn't there (its address may have changed), looks on the network for the app with id
+     * [peerId] and joins it wherever it is now.
+     */
+    private fun rejoinWifi(address: String?, port: Int, peerId: String?, peerName: String?) {
+        leaveNetworkGame()
+        val name = peerName ?: address ?: "the host"
+        _net.value = NetState(Transport.Wifi, isHost = false, status = NetState.Status.Connecting, peerName = peerName,
+            lastAddress = address, lastPort = port, peerId = peerId)
+        rejoinJob = scope.launch {
+            if (address != null && port > 0) {
+                val direct = withContext(Dispatchers.IO) { runCatching { TcpHost.connect(address, port, timeoutMs = 3_000) }.getOrNull() }
+                if (direct != null) {
+                    onConnected(direct)
+                    return@launch
+                }
+            }
+            if (peerId != null) {
+                _net.update { it?.copy(note = "Not at its last address: looking for $name on the network…") }
+                val found = findPeer(peerId, timeoutMs = 20_000)
+                if (found != null) {
+                    val ranked = LanAddresses.rankForJoining(found.addresses)
+                    _net.update { it?.copy(note = "Found $name at ${ranked.first()}", lastAddress = ranked.first(), lastPort = found.port) }
+                    val conn = withContext(Dispatchers.IO) { runCatching { TcpHost.connectAny(ranked, found.port) } }
+                    conn.onSuccess { c ->
+                        _net.update { it?.copy(lastAddress = c.peerName, note = null) }
+                        onConnected(c)
+                        return@launch
+                    }
+                }
+            }
+            _net.update { it?.copy(note = null) }
+            netError("Couldn't reach $name${address?.let { " at $it" } ?: ""}${if (peerId != null) ", nor find it on the network" else ""}. " +
+                "Is the game hosted there? If it's listed below, tap it; or join by address.")
+        }
+    }
+
+    /** Looks on the network for the app with installation id [peerId] hosting a game. */
+    private suspend fun findPeer(peerId: String, timeoutMs: Long): LanPeer? {
+        val result = CompletableDeferred<LanPeer>()
+        val discovery = platform.discoverLan { peers -> peers.firstOrNull { it.id == peerId }?.let { result.complete(it) } }
+        return try {
+            withTimeoutOrNull(timeoutMs) { result.await() }
+        } finally {
+            discovery.stop()
+        }
+    }
+
     /** After a dropped connection: the host waits again, the guest reconnects. The host then resends the game. */
     fun reconnect() {
         val n = _net.value ?: return
@@ -522,7 +605,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
             val address = n.lastAddress ?: return
             val keepUi = _ui.value
             val keepBoard = board
-            if (n.transport == Transport.Wifi) joinWifi(address, n.lastPort) else joinBluetooth(address, n.peerName ?: address)
+            if (n.transport == Transport.Wifi) rejoinWifi(address, n.lastPort, n.peerId, n.peerName) else joinBluetooth(address, n.peerName ?: address)
             board = keepBoard
             _ui.value = keepUi
         }
@@ -531,12 +614,12 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     private fun onConnected(conn: LineConnection) {
         connection = conn
         syncSent = false
-        _net.update { it?.copy(status = NetState.Status.Connected, peerName = conn.peerName, error = null) }
+        _net.update { it?.copy(status = NetState.Status.Connected, peerName = it.peerName ?: conn.peerName, error = null, note = null) }
         conn.start(
             onMessage = { m -> onMain { onNetMessage(m) } },
             onClosed = { err -> onMain { onDisconnected(err) } },
         )
-        conn.send(Message.Hello(Message.PROTOCOL_VERSION, platform.serviceName.removePrefix("BugHex ").trim().ifEmpty { null }))
+        conn.send(Message.Hello(Message.PROTOCOL_VERSION, deviceId, deviceName.value))
     }
 
     private fun onNetMessage(m: Message) {
@@ -548,8 +631,8 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
                     closeConnection()
                     return
                 }
-                // The other device's own name reads better in the saved games list than an address
-                m.name?.let { name -> _net.update { it?.copy(peerName = name) } }
+                // The other device's chosen name reads better in the saved games list than an address
+                _net.update { it?.copy(peerName = m.name ?: it.peerName, peerId = m.id ?: it.peerId) }
                 if (n.isHost) sendStart()
             }
             is Message.Start -> if (!n.isHost) onStart(m)
@@ -672,6 +755,8 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     }
 
     fun leaveNetworkGame() {
+        rejoinJob?.cancel()
+        rejoinJob = null
         closeConnection()
         _net.value = null
     }
@@ -680,7 +765,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     private fun hostAddresses(): List<String> = LanAddresses.mainFirst(platform.localAddresses())
 
     private fun startTcpHost(addresses: List<String>): Int {
-        val host = TcpHost(platform.advertiser(), platform.serviceName, addresses)
+        val host = TcpHost(platform.advertiser(), "BugHex ${deviceName.value}", addresses, deviceId, gameId)
         lanHost = host
         return host.start(onConnected = { conn -> onMain { onConnected(conn) } }, onError = { e -> onMain { netError(e) } })
     }
@@ -696,7 +781,12 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     /** Stops the AI and closes any connection; call when the owner goes away. */
     fun dispose() {
         cancelAi()
-        closeConnection()
+        leaveNetworkGame()
     }
 
+    companion object {
+        private const val KEY_DEVICE_ID = "device_id"
+        private const val KEY_DEVICE_NAME = "device_name"
+        const val MAX_NAME_LENGTH = 40
+    }
 }

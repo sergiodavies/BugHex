@@ -3,6 +3,9 @@
 
 package io.github.sergiodavies.bughex.ui
 
+import io.github.sergiodavies.bughex.game.GameController
+import androidx.compose.runtime.remember
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,7 +69,10 @@ fun HomeScreen(
     onContinue: () -> Unit,
     onSavedGames: () -> Unit,
     onStart: (StartRequest) -> Unit,
+    deviceName: String = "",
+    onRename: (String) -> Unit = {},
 ) {
+    var renaming by remember { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(HomeMode.VsAi) }
     var mosquito by rememberSaveable { mutableStateOf(true) }
     var ladybug by rememberSaveable { mutableStateOf(true) }
@@ -175,6 +181,14 @@ fun HomeScreen(
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text("One ${w.devices.removeSuffix("s")} hosts and picks the pieces; the other joins.", style = MaterialTheme.typography.bodyMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Other players see ${w.thisDevice} as “$deviceName”",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { renaming = true }) { Text("Change") }
+                }
                 Text("Host plays", style = MaterialTheme.typography.titleSmall)
                 ColorChoiceRow(colorChoice) { colorChoice = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -189,6 +203,34 @@ fun HomeScreen(
     }
 
     if (showAbout) AboutDialog { showAbout = false }
+    if (renaming) RenameDialog(deviceName, onDone = { renaming = false }, onRename = onRename)
+}
+
+/** Choosing the name other devices see for this one. */
+@Composable
+private fun RenameDialog(current: String, onDone: () -> Unit, onRename: (String) -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    val w = LocalAppInfo.current.words
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Name of ${w.thisDevice}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Shown to other players when you host a game, and in their saved games. Leave it empty to use the default.")
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.replace("\n", "").take(GameController.MAX_NAME_LENGTH) },
+                    singleLine = true,
+                    label = { Text("Name") },
+                )
+                if (w == io.github.sergiodavies.bughex.game.DeviceWords.Phone) {
+                    Text("Over Bluetooth, phones looking for games see the phone's own Bluetooth name.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onRename(text); onDone() }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+    )
 }
 
 @Composable

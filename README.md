@@ -144,7 +144,9 @@ silently drift apart. The host chooses the pieces and colours and gives each gam
 both devices save it under. When the other device reconnects, even after either app was restarted,
 the host sends its copy again; if the other device has the same game with more moves (the host
 missed its last move), it sends that back (`SYNC`) and the host takes it. If the copies don't
-agree, the host's is used. Devices send their names when they connect, for the saved games list.
+agree, the host's is used. When devices connect they send their installation id (random, made on
+first launch) and the name their player chose. The id is also in the DNS-SD TXT record (`id`, with
+`game` for the hosted game's id), so a guest can find a host again after its address changed.
 Protocol version 2 (BugHex 0.3) can't play with version 1 (0.1 and 0.2): the newer app says so,
 the older one just sees the connection close. Hosts advertise themselves as DNS-SD
 service `_bughex._tcp` and listen on TCP port 47474 (or any free port if that one is taken). The

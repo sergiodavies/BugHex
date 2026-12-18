@@ -103,7 +103,7 @@ class DesktopNetworkTest {
         assertTrue(hostSave.isHost && !guestSave.isHost)
         assertEquals("127.0.0.1", guestSave.lastAddress)
         // Each lists the other by the name it sent in HELLO, not by its address
-        val name = DesktopPlatform().serviceName.removePrefix("BugHex ")
+        val name = DesktopPlatform().defaultDeviceName
         assertEquals(name, guestSave.peerName)
         assertEquals(name, hostSave.peerName)
         assertEquals(port, guestSave.lastPort)

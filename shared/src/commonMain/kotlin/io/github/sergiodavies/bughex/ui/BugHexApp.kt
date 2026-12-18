@@ -41,6 +41,7 @@ fun BugHexApp(
     val ui by game.ui.collectAsState()
     val net by game.net.collectAsState()
     val savedGames by game.savedGames.collectAsState()
+    val deviceName by game.deviceName.collectAsState()
     var join by rememberSaveable { mutableStateOf(JoinKind.None) }
 
     fun proceed(req: StartRequest) {
@@ -92,6 +93,8 @@ fun BugHexApp(
             onContinue = { savedGames.firstOrNull()?.let(::resume) },
             onSavedGames = { game.openSavedGames() },
             onStart = ::start,
+            deviceName = deviceName,
+            onRename = game::setDeviceName,
         )
 
         Screen.SavedGames -> SavedGamesScreen(
@@ -106,7 +109,10 @@ fun BugHexApp(
             PlatformBackHandler { leave() }
             val n = net
             when {
-                join == JoinKind.Wifi -> JoinWifiLobby(n, discover, onJoin = { addresses, p -> game.joinWifi(addresses, p) }, onCancel = leave)
+                join == JoinKind.Wifi -> JoinWifiLobby(
+                    n, discover, onJoin = { addresses, p -> game.joinWifi(addresses, p) }, onCancel = leave,
+                    savedGames = savedGames.filter { it.mode == GameMode.Network && !it.isHost }.associateBy { it.id },
+                )
                 join == JoinKind.Bluetooth -> bluetoothJoinLobby(n, { a, name -> game.joinBluetooth(a, name) }, leave)
                 n != null && n.isHost -> HostLobby(n, onCancel = leave, onRetry = { game.reconnect() }, bluetoothExtras = bluetoothHostExtras)
                 else -> LaunchedEffect(Unit) { game.goHome() }

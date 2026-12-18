@@ -63,7 +63,7 @@ class PropertiesStore(private val file: File) : KeyValueStore {
 }
 
 class DesktopPlatform(override val store: KeyValueStore = PropertiesStore(File(PropertiesStore.defaultDir(), "settings.properties"))) : GamePlatform {
-    override val serviceName: String by lazy { "BugHex ${computerName()}" }
+    override val defaultDeviceName: String by lazy { computerName() }
     override val words = DeviceWords.Computer
     override fun advertiser(): ServiceAdvertiser = MdnsAdvertiser()
     override fun discoverLan(onPeers: (List<LanPeer>) -> Unit): Stoppable = MdnsDiscovery(onPeers).also { it.start() }

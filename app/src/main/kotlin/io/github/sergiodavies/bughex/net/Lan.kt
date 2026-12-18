@@ -129,7 +129,7 @@ class LanDiscovery(context: Context, private val onPeers: (List<LanPeer>) -> Uni
                     // The host's own list first (its main address leads), then what NSD resolved
                     val addresses = (LanTxt.parseAddresses(attr(LanTxt.ADDRESSES)) + resolved).distinct()
                     if (addresses.isNotEmpty()) {
-                        synchronized(lock) { peers[info.serviceName] = LanPeer(info.serviceName, addresses, info.port, attr(LanTxt.ID)) }
+                        synchronized(lock) { peers[info.serviceName] = LanPeer(info.serviceName, addresses, info.port, attr(LanTxt.ID), attr(LanTxt.GAME)) }
                         publish()
                     }
                     done()

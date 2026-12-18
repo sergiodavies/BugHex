@@ -25,6 +25,8 @@ data class SavedGame(
     val transport: Transport = Transport.Wifi,
     val isHost: Boolean = false,
     val peerName: String? = null,
+    /** The other app's installation id, to find it on the network if its address changed. */
+    val peerId: String? = null,
     /** Guest: the host's address (Wi-Fi) or Bluetooth address it last joined. */
     val lastAddress: String? = null,
     val lastPort: Int = 0,
@@ -45,6 +47,7 @@ data class SavedGame(
             add("transport=${transport.name}")
             add("host=$isHost")
             peerName?.let { add("peer=${it.oneLine()}") }
+            peerId?.let { add("peerid=${it.oneLine()}") }
             lastAddress?.let { add("address=${it.oneLine()}") }
             add("port=$lastPort")
         }
@@ -72,6 +75,7 @@ data class SavedGame(
                 transport = f["transport"]?.let { runCatching { Transport.valueOf(it) }.getOrNull() } ?: Transport.Wifi,
                 isHost = f["host"] == "true",
                 peerName = f["peer"],
+                peerId = f["peerid"],
                 lastAddress = f["address"],
                 lastPort = f["port"]?.toIntOrNull() ?: 0,
             )
