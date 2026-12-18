@@ -1,0 +1,6 @@
+# Files made by makepkg
+src/
+pkg/
+*.tar.*
+LICENSE-*
+NOTICE-*.md
