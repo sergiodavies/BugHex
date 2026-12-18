@@ -10,6 +10,21 @@ Two PKGBUILDs, both tested with `makepkg`:
 Both install a `bughex` command, a menu entry (Games) and the licences. They conflict, so
 install one or the other.
 
+## Just git pull and makepkg
+
+Each release also puts its PKGBUILDs on their own branches, with only the package's files, like
+an AUR repository:
+
+```sh
+git clone -b pkgbuild-bughex --single-branch https://github.com/sergiodavies/BugHex.git ~/build-repos/bughex
+cd ~/build-repos/bughex
+makepkg -si                  # after a new release: git pull && makepkg -si
+```
+
+Use `pkgbuild-bughex-bin` for the prebuilt package. The branches are rewritten by the *Release*
+workflow (or by hand with the *PKGBUILD branches* workflow), so don't edit them: change the files
+here, on `main`.
+
 ## From a release
 
 From version 0.2.1 the release workflow attaches `BugHex-<version>-arch-pkgbuilds.tar.gz` to each

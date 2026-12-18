@@ -1,0 +1,28 @@
+# Rewrites the pkgbuild-bughex and pkgbuild-bughex-bin branches from a published release's
+# BugHex-<version>-arch-pkgbuilds.tar.gz. The Release workflow does this by itself; run this one
+# by hand (Actions > PKGBUILD branches > Run workflow) for a release made before it did.
+name: PKGBUILD branches
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, without the v (e.g. 0.2.1)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Update the branches from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release download "v$VERSION" --pattern "BugHex-$VERSION-arch-pkgbuilds.tar.gz" --dir dl
+          tools/update_pkgbuild_branches.sh "$VERSION" "dl/BugHex-$VERSION-arch-pkgbuilds.tar.gz"

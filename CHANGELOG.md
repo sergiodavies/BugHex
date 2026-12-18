@@ -2,6 +2,11 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+- Branches `pkgbuild-bughex` and `pkgbuild-bughex-bin` hold just the PKGBUILD of the latest release,
+  for `git clone`, then `git pull && makepkg -si`, as with the AUR.
+
 ## [0.2.1] - 2026-12-18
 
 Packaging and documentation only: the apps are unchanged from 0.2.0.

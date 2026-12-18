@@ -149,3 +149,10 @@ jobs:
           cat SHA256SUMS.txt
           notes=$(awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[?"v {f=1; next} /^## / {f=0} f' ../CHANGELOG.md)
           gh release create "$GITHUB_REF_NAME" * --title "BugHex ${GITHUB_REF_NAME#v}" --notes "${notes:-See CHANGELOG.md}"
+
+      - name: Update the PKGBUILD branches (pkgbuild-bughex, pkgbuild-bughex-bin)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          tools/update_pkgbuild_branches.sh "$v" "dist/BugHex-$v-arch-pkgbuilds.tar.gz"
