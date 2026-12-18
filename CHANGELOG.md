@@ -2,7 +2,9 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
-## [Unreleased]
+## [0.2.1] - 2026-12-18
+
+Packaging and documentation only: the apps are unchanged from 0.2.0.
 
 - PKGBUILDs for Arch Linux in `packaging/arch/`: `bughex` (built from source, runs on the system's
   Java) and `bughex-bin` (the release's Linux archive).
