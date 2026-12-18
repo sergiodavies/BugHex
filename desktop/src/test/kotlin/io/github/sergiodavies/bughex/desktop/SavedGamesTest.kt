@@ -69,11 +69,29 @@ class SavedGamesTest {
         return result!!.getOrThrow()
     }
 
-    private fun waitUntil(timeoutMs: Long = 15_000, condition: () -> Boolean) {
+    private fun waitUntil(timeoutMs: Long = 15_000, state: () -> String = { "" }, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs
         while (!onUi(condition)) {
-            if (System.currentTimeMillis() > end) throw AssertionError("Timed out")
+            if (System.currentTimeMillis() > end) throw AssertionError("Timed out after $timeoutMs ms. ${onUi(state)}")
             Thread.sleep(20)
+        }
+    }
+
+    /** Whether a service advertised with mDNS on this computer is found by discovery on it, within 15 s. */
+    private fun mdnsWorksHere(): Boolean {
+        if (TcpHost.interfaceAddresses().isEmpty()) return false
+        val name = "BugHex mdns check ${Random.nextInt(1_000_000)}"
+        val adv = MdnsAdvertiser()
+        adv.register(name, 47998, io.github.sergiodavies.bughex.net.LanTxt.record(TcpHost.interfaceAddresses(), "check"))
+        val found = java.util.concurrent.CountDownLatch(1)
+        val discovery = MdnsDiscovery { peers -> if (peers.any { it.name == name }) found.countDown() }
+        discovery.start()
+        return try {
+            found.await(15, TimeUnit.SECONDS)
+        } finally {
+            discovery.stop()
+            adv.unregister()
+            Thread.sleep(500)
         }
     }
 
@@ -309,7 +327,12 @@ class SavedGamesTest {
     /** The host's address changed: the guest doesn't find it there, looks for its id on the network, and rejoins. */
     @Test
     fun guestFindsTheHostAgainAfterItsAddressChanged() {
-        if (TcpHost.interfaceAddresses().isEmpty()) return // no network for mDNS here
+        // Needs mDNS to work on this computer: a firewall that drops multicast (UDP 5353) makes the
+        // test meaningless rather than failed, as the app then falls back to the address list
+        org.junit.Assume.assumeTrue(
+            "mDNS doesn't work on this computer (no network, or UDP port 5353 blocked): skipping",
+            mdnsWorksHere(),
+        )
         val (gameId, _, played) = playNetworkGame(moves = 5)
         store("guest").let { s -> s.put(s.get(gameId)!!.copy(lastAddress = "192.0.2.1")) } // an address nobody answers on
 
@@ -317,7 +340,9 @@ class SavedGamesTest {
         val guest = app("guest")
         onUi { host.resume(gameId) }
         onUi { guest.resume(gameId) }
-        waitUntil(40_000) { guest.screen.value == Screen.Game && host.screen.value == Screen.Game }
+        waitUntil(40_000, { "guest: ${guest.net.value}\nhost: ${host.net.value}" }) {
+            guest.screen.value == Screen.Game && host.screen.value == Screen.Game
+        }
         assertEquals(played, onUi { guest.ui.value.snapshot.gameString })
         // The address that worked is remembered for next time
         playRandomMove(listOf(host, guest), Random(9))
