@@ -55,10 +55,20 @@ and open it on your phone. Android will ask you to allow installing apps from yo
 file manager. Android 8.0 or later is required.
 
 To update, open the new APK the same way: it installs over the old version and keeps your saved
-game. **If the update seems to hang**, Google Play Protect is probably scanning the new version,
-which it does for every new release of an app it doesn't know yet, and some phones don't show
-this while updating. Wait a few minutes, or open the Play Store, tap your profile picture, then
-*Play Protect*, and act on the notice about BugHex there.
+game.
+
+**If the update seems to take forever** (the installation window stays open and never
+completes, with no message), Google Play Protect's scan of the new version has got stuck. This
+is a known issue: BugHex is installed from outside the Play Store, so Play Protect doesn't know
+it. To get past it:
+
+1. Open the Play Store, tap your profile picture, then *Play Protect* and the settings icon.
+2. Turn off *Scan apps with Play Protect*.
+3. Install the new APK again: it now completes, and your saved games are kept.
+4. **Turn *Scan apps with Play Protect* back on**, so other apps are still checked.
+
+Alternatively, install the update from a computer with `adb install -r BugHex-x.y.z.apk`
+(USB debugging on), which also keeps your saved games.
 
 ### Windows and Linux
 
@@ -221,6 +231,8 @@ The store description, screenshots and icon that F-Droid uses are in `fastlane/m
 - The desktop installers are not code-signed.
 - The desktop app has no Bluetooth: computers play over the network.
 - Undo is not available in games between two devices.
+- On Android, updating can hang until Google Play Protect is turned off for the duration of the
+  update (see [Install](#android)).
 
 Reports from real devices are very welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
