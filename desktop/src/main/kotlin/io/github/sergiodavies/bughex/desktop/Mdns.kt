@@ -25,47 +25,54 @@ import kotlin.random.Random
  */
 private const val MDNS_TYPE = SERVICE_TYPE + "local." // "_bughex._tcp.local."
 
-/** JmDNS calls can block for a few seconds (probing, goodbyes); keep them off the UI thread. */
-private val mdnsExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "bughex-mdns").apply { isDaemon = true } }
+/**
+ * JmDNS calls block: opening an instance and registering a service take a moment each (probing),
+ * closing one sends goodbyes and waits. They run on their own threads, one per interface, so a
+ * computer with many interfaces (VPNs, virtual machine bridges) isn't kept waiting for each in turn,
+ * and one advertiser or discovery closing never delays another one starting.
+ */
+private val mdnsPool = Executors.newCachedThreadPool { r -> Thread(r, "bughex-mdns").apply { isDaemon = true } }
 
-private fun openAll(): List<JmDNS> = TcpHost.interfaceAddresses().mapNotNull { a ->
-    try {
-        JmDNS.create(InetAddress.getByName(a), "bughex-${Random.nextInt(0, Int.MAX_VALUE).toString(36)}")
-    } catch (_: Exception) {
-        null
-    }
+/** Runs [op] on every item at once and waits for all of them; failures are ignored. */
+private fun <T, R> parallel(items: List<T>, op: (T) -> R): List<R> =
+    items.map { item -> mdnsPool.submit<R?> { runCatching { op(item) }.getOrNull() } }
+        .mapNotNull { runCatching { it.get() }.getOrNull() }
+
+private fun openAll(): List<JmDNS> = parallel(TcpHost.interfaceAddresses()) { a ->
+    JmDNS.create(InetAddress.getByName(a), "bughex-${Random.nextInt(0, Int.MAX_VALUE).toString(36)}")
 }
 
 private fun closeAll(list: List<JmDNS>) {
-    for (j in list) try { j.close() } catch (_: Exception) {}
+    parallel(list) { it.close() }
 }
+
+/** One thread per advertiser or discovery, so its start and stop happen in order. */
+private fun serialExecutor() = Executors.newSingleThreadExecutor { r -> Thread(r, "bughex-mdns-control").apply { isDaemon = true } }
 
 class MdnsAdvertiser : ServiceAdvertiser {
     private var instances: List<JmDNS> = emptyList()
     private val lock = Any()
+    private val serial = serialExecutor()
     @Volatile private var active = false
 
     override fun register(serviceName: String, port: Int, txt: Map<String, String>) {
         active = true
-        mdnsExecutor.execute {
+        serial.execute {
             if (!active) return@execute
             val list = openAll()
-            for (j in list) {
-                try {
-                    j.registerService(ServiceInfo.create(MDNS_TYPE, serviceName, port, 0, 0, txt))
-                } catch (_: Exception) {
-                }
-            }
+            parallel(list) { j -> j.registerService(ServiceInfo.create(MDNS_TYPE, serviceName, port, 0, 0, txt)) }
             synchronized(lock) { instances = list }
         }
     }
 
     override fun unregister() {
         active = false
-        mdnsExecutor.execute {
-            val list = synchronized(lock) { instances.also { instances = emptyList() } }
-            for (j in list) try { j.unregisterAllServices() } catch (_: Exception) {}
-            closeAll(list)
+        runCatching {
+            serial.execute {
+                val list = synchronized(lock) { instances.also { instances = emptyList() } }
+                parallel(list) { j -> j.unregisterAllServices(); j.close() }
+            }
+            serial.shutdown() // the queued work still runs; a second unregister finds nothing to do
         }
     }
 }
@@ -74,11 +81,12 @@ class MdnsDiscovery(private val onPeers: (List<LanPeer>) -> Unit) : Stoppable {
     private var instances: List<JmDNS> = emptyList()
     private val peers = LinkedHashMap<String, LanPeer>()
     private val lock = Any()
+    private val serial = serialExecutor()
     @Volatile private var active = false
 
     private val listener = object : ServiceListener {
         override fun serviceAdded(event: ServiceEvent) {
-            // Ask for the address and port; serviceResolved follows
+            // Ask for the address, port and TXT record; serviceResolved follows
             event.dns.requestServiceInfo(event.type, event.name, 3_000)
         }
 
@@ -89,21 +97,33 @@ class MdnsDiscovery(private val onPeers: (List<LanPeer>) -> Unit) : Stoppable {
 
         override fun serviceResolved(event: ServiceEvent) {
             val info = event.info ?: return
+            if (info.port <= 0) return
             val resolved = info.inet4Addresses.mapNotNull { it.hostAddress }
-            // The host's own list first (its main address leads), then what mDNS resolved
-            val addresses = (LanTxt.parseAddresses(info.getPropertyString(LanTxt.ADDRESSES)) + resolved).distinct()
-            if (addresses.isEmpty() || info.port <= 0) return
-            synchronized(lock) { peers[event.name] = LanPeer(event.name, addresses, info.port, info.getPropertyString(LanTxt.ID), info.getPropertyString(LanTxt.GAME)) }
+            val txtAddresses = LanTxt.parseAddresses(info.getPropertyString(LanTxt.ADDRESSES))
+            val id = info.getPropertyString(LanTxt.ID)
+            val gameId = info.getPropertyString(LanTxt.GAME)
+            synchronized(lock) {
+                // The same game is seen through each of this computer's interfaces, and an answer may
+                // come without its TXT record: merge, so what one answer told us isn't lost by the next
+                val old = peers[event.name]
+                val addresses = (txtAddresses.ifEmpty { old?.addresses.orEmpty() } + resolved + old?.addresses.orEmpty()).distinct()
+                if (addresses.isEmpty()) return
+                peers[event.name] = LanPeer(event.name, addresses, info.port, id ?: old?.id, gameId ?: old?.gameId)
+            }
+            if (id == null) {
+                // No TXT record yet: ask again, in the background
+                mdnsPool.execute { runCatching { event.dns.requestServiceInfo(event.type, event.name, true, 3_000) } }
+            }
             publish()
         }
     }
 
     fun start() {
         active = true
-        mdnsExecutor.execute {
+        serial.execute {
             if (!active) return@execute
             val list = openAll()
-            for (j in list) try { j.addServiceListener(MDNS_TYPE, listener) } catch (_: Exception) {}
+            parallel(list) { j -> j.addServiceListener(MDNS_TYPE, listener) }
             synchronized(lock) { instances = list }
         }
     }
@@ -114,10 +134,12 @@ class MdnsDiscovery(private val onPeers: (List<LanPeer>) -> Unit) : Stoppable {
 
     override fun stop() {
         active = false
-        mdnsExecutor.execute {
-            val list = synchronized(lock) { instances.also { instances = emptyList() } }
-            for (j in list) try { j.removeServiceListener(MDNS_TYPE, listener) } catch (_: Exception) {}
-            closeAll(list)
+        runCatching {
+            serial.execute {
+                val list = synchronized(lock) { instances.also { instances = emptyList() } }
+                parallel(list) { j -> j.removeServiceListener(MDNS_TYPE, listener); j.close() }
+            }
+            serial.shutdown() // the queued work still runs; a second stop finds nothing to do
         }
     }
 }

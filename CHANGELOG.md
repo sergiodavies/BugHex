@@ -18,6 +18,10 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
 - Each installation has a random id, made on first launch (not a hardware id). A guest resuming a
   game first tries the host's last address; if the host has moved to another address, it finds the
   host by its id on the network. The join list marks a host offering one of your saved games.
+- Desktop: on computers with many network interfaces (VPNs, virtual machine bridges), hosting and
+  looking for games no longer wait for each interface in turn. Stopping network discovery takes
+  about 4 s per interface, and that delayed the next host or search by as much; it now happens on
+  every interface at once and never holds up anything else.
 - For debugging, the installation id can be seen, changed or replaced with a new random one under
   *Change* > *Advanced* on the *Two devices* tab.
 - Desktop: preferences stay in `~/.config/bughex` (Windows: `%APPDATA%\BugHex`), while the
