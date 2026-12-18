@@ -21,8 +21,8 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
 - Releases now include a `SHA256SUMS.txt` file for all packages, instead of one checksum file per
   APK.
 
-Not yet tested: the Windows build on a real Windows computer, and a phone and a computer finding
-each other's games on a real network.
+Tested on real devices: a network game between an Android phone and a Linux computer. Not yet
+tried on a real Windows computer (built and tested only by CI).
 
 ## [0.1.1] - 2026-12-17
 

@@ -182,13 +182,11 @@ The store description, screenshots and icon that F-Droid uses are in `fastlane/m
 
 ## Known limitations
 
-- Games between two phones (over Wi-Fi or Bluetooth) have been played by one user on real phones,
-  but not yet widely tested. Games between a phone and a computer have so far been tested only
-  between copies of the apps on one computer: whether a phone and a computer find each other's
-  games on a real network has not been checked yet.
+- Network games have been played on real devices by one user (between two Android phones, and
+  between an Android phone and a Linux computer on a home network), but not yet widely tested.
 - The Windows installer and app have been built and tested only by the CI workflow, not tried on
-  a Windows computer by a person. The Linux packages have been built and the app started, but not
-  installed on a desktop Linux system.
+  a Windows computer by a person. On Linux the app has been run on a desktop (Arch Linux, KDE
+  Plasma on Wayland), and the `.deb` installed on Ubuntu; the `.rpm` has not been installed yet.
 - The desktop installers are not code-signed.
 - The desktop app has no Bluetooth: computers play over the network.
 - Undo is not available in games between two devices.
