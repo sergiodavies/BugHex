@@ -9,6 +9,7 @@ import io.github.sergiodavies.bughex.game.HostColorChoice
 import io.github.sergiodavies.bughex.game.NetState
 import io.github.sergiodavies.bughex.game.Screen
 import io.github.sergiodavies.bughex.net.LanPeer
+import io.github.sergiodavies.bughex.net.LanTxt
 import io.github.sergiodavies.bughex.net.LineConnection
 import io.github.sergiodavies.bughex.net.Message
 import io.github.sergiodavies.bughex.net.TcpHost
@@ -66,9 +67,11 @@ class DesktopNetworkTest {
         val port = onUi { host.net.value!!.port }
         assertTrue(port > 0)
 
-        onUi { guest.joinWifi("127.0.0.1", port) }
+        // The first address can't be reached (TEST-NET-1): the guest falls back to the next one
+        onUi { guest.joinWifi(listOf("192.0.2.1", "127.0.0.1"), port) }
         waitUntil { guest.screen.value == Screen.Game && host.screen.value == Screen.Game }
         assertEquals(NetState.Status.Connected, onUi { host.net.value!!.status })
+        assertEquals("127.0.0.1", onUi { guest.net.value!!.lastAddress }) // remembered for reconnecting
         assertEquals(setOf(1), onUi { host.ui.value.localColors })
         assertEquals(setOf(0), onUi { guest.ui.value.localColors })
 
@@ -154,7 +157,7 @@ class DesktopNetworkTest {
         }
         val name = "BugHex test ${Random.nextInt(1_000_000)}"
         val adv = MdnsAdvertiser()
-        adv.register(name, 47999)
+        adv.register(name, 47999, LanTxt.record(listOf("192.168.240.3", "10.0.0.5"), "test-id"))
         val found = LinkedBlockingQueue<List<LanPeer>>()
         val discovery = MdnsDiscovery { found.put(it) }
         discovery.start()
@@ -162,12 +165,15 @@ class DesktopNetworkTest {
             val end = System.currentTimeMillis() + 20_000
             var peer: LanPeer? = null
             while (peer == null && System.currentTimeMillis() < end) {
-                peer = found.poll(1, TimeUnit.SECONDS)?.firstOrNull { it.name == name }
+                peer = found.poll(1, TimeUnit.SECONDS)?.firstOrNull { it.name == name && it.id != null }
             }
             if (peer == null) {
                 println("mDNS found nothing in 20 s (multicast blocked here?); not failing the build")
             } else {
                 assertEquals(47999, peer.port)
+                // The announced addresses come first, in the host's order, then the resolved ones
+                assertEquals(listOf("192.168.240.3", "10.0.0.5"), peer.addresses.take(2))
+                assertEquals("test-id", peer.id)
                 println("mDNS found $peer")
             }
         } finally {

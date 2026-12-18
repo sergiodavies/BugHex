@@ -134,7 +134,10 @@ line-based protocol (see `shared/.../net/Protocol.kt`). Moves travel in UHP nota
 device checks every move it receives with its own copy of the rules, so the two boards can't
 silently drift apart. The host chooses the pieces and colours and, after a dropped connection,
 sends its game again when the other device reconnects. Hosts advertise themselves as DNS-SD
-service `_bughex._tcp` and listen on TCP port 47474 (or any free port if that one is taken).
+service `_bughex._tcp` and listen on TCP port 47474 (or any free port if that one is taken). The
+service's TXT record lists all the host's IPv4 addresses (`addrs`, main address first) and an `id`;
+the joining device tries the addresses in its own subnets first, so a host with addresses on
+several networks can still be joined from any of them.
 
 ## Building
 

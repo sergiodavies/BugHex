@@ -43,6 +43,7 @@ import io.github.sergiodavies.bughex.game.Transport
 import io.github.sergiodavies.bughex.game.DeviceWords
 import io.github.sergiodavies.bughex.game.Stoppable
 import io.github.sergiodavies.bughex.net.DEFAULT_PORT
+import io.github.sergiodavies.bughex.net.LanAddresses
 import io.github.sergiodavies.bughex.net.LanPeer
 
 /**
@@ -68,7 +69,13 @@ fun HostLobby(net: NetState, onCancel: () -> Unit, onRetry: () -> Unit, bluetoot
             )
             if (net.hostAddresses.isNotEmpty()) {
                 Text("If it doesn't, join by address:", fontWeight = FontWeight.Bold)
-                for (a in net.hostAddresses) Text("$a   port ${net.port}", style = MaterialTheme.typography.titleMedium)
+                // The address on this device's main network first; the others may suit a device
+                // on another subnet or a VPN, so they stay listed.
+                Text("${net.hostAddresses.first()}   port ${net.port}", style = MaterialTheme.typography.titleMedium)
+                if (net.hostAddresses.size > 1) {
+                    Text("Other addresses of ${w.thisDevice} (use one on the same network as ${w.otherDevice}):", style = MaterialTheme.typography.bodySmall)
+                    for (a in net.hostAddresses.drop(1)) Text("$a   port ${net.port}", style = MaterialTheme.typography.bodyMedium)
+                }
             } else {
                 Text("${w.thisDevice.replaceFirstChar { it.uppercase() }} doesn't seem to be on a network.", color = MaterialTheme.colorScheme.error)
             }
@@ -93,7 +100,7 @@ fun HostLobby(net: NetState, onCancel: () -> Unit, onRetry: () -> Unit, bluetoot
 fun JoinWifiLobby(
     net: NetState?,
     discover: ((List<LanPeer>) -> Unit) -> Stoppable,
-    onJoin: (String, Int) -> Unit,
+    onJoin: (addresses: List<String>, port: Int) -> Unit,
     onCancel: () -> Unit,
 ) {
     val w = LocalAppInfo.current.words
@@ -118,7 +125,9 @@ fun JoinWifiLobby(
             }
         }
         for (p in peers) {
-            PeerRow(p.name, "${p.host}:${p.port}") { onJoin(p.host, p.port) }
+            val shown = LanAddresses.rankForJoining(p.addresses)
+            val more = if (shown.size > 1) " (+${shown.size - 1} more)" else ""
+            PeerRow(p.name, "${shown.first()}:${p.port}$more") { onJoin(shown, p.port) }
         }
         HorizontalDivider()
         Text("Or join by address", style = MaterialTheme.typography.titleMedium)
@@ -128,7 +137,7 @@ fun JoinWifiLobby(
         OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Port") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
         Button(
-            onClick = { onJoin(address, port.toIntOrNull() ?: DEFAULT_PORT) },
+            onClick = { onJoin(listOf(address), port.toIntOrNull() ?: DEFAULT_PORT) },
             enabled = address.isNotEmpty() && (port.toIntOrNull() ?: 0) in 1..65535,
         ) { Text("Connect") }
         Spacer(Modifier.height(12.dp))

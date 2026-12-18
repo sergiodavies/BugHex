@@ -5,10 +5,11 @@ package io.github.sergiodavies.bughex.desktop
 
 import io.github.sergiodavies.bughex.game.Stoppable
 import io.github.sergiodavies.bughex.net.LanPeer
+import io.github.sergiodavies.bughex.net.LanTxt
+import io.github.sergiodavies.bughex.net.mergeById
 import io.github.sergiodavies.bughex.net.SERVICE_TYPE
 import io.github.sergiodavies.bughex.net.ServiceAdvertiser
 import io.github.sergiodavies.bughex.net.TcpHost
-import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.Executors
 import javax.jmdns.JmDNS
@@ -44,14 +45,14 @@ class MdnsAdvertiser : ServiceAdvertiser {
     private val lock = Any()
     @Volatile private var active = false
 
-    override fun register(serviceName: String, port: Int) {
+    override fun register(serviceName: String, port: Int, txt: Map<String, String>) {
         active = true
         mdnsExecutor.execute {
             if (!active) return@execute
             val list = openAll()
             for (j in list) {
                 try {
-                    j.registerService(ServiceInfo.create(MDNS_TYPE, serviceName, port, "BugHex game"))
+                    j.registerService(ServiceInfo.create(MDNS_TYPE, serviceName, port, 0, 0, txt))
                 } catch (_: Exception) {
                 }
             }
@@ -88,12 +89,11 @@ class MdnsDiscovery(private val onPeers: (List<LanPeer>) -> Unit) : Stoppable {
 
         override fun serviceResolved(event: ServiceEvent) {
             val info = event.info ?: return
-            val host = info.inet4Addresses.firstOrNull()?.hostAddress
-                ?: info.inetAddresses.firstOrNull { it is Inet4Address }?.hostAddress
-                ?: info.hostAddresses.firstOrNull()
-                ?: return
-            if (info.port <= 0) return
-            synchronized(lock) { peers[event.name] = LanPeer(event.name, host, info.port) }
+            val resolved = info.inet4Addresses.mapNotNull { it.hostAddress }
+            // The host's own list first (its main address leads), then what mDNS resolved
+            val addresses = (LanTxt.parseAddresses(info.getPropertyString(LanTxt.ADDRESSES)) + resolved).distinct()
+            if (addresses.isEmpty() || info.port <= 0) return
+            synchronized(lock) { peers[event.name] = LanPeer(event.name, addresses, info.port, info.getPropertyString(LanTxt.ID)) }
             publish()
         }
     }
@@ -109,7 +109,7 @@ class MdnsDiscovery(private val onPeers: (List<LanPeer>) -> Unit) : Stoppable {
     }
 
     private fun publish() {
-        if (active) onPeers(synchronized(lock) { peers.values.toList() })
+        if (active) onPeers(synchronized(lock) { mergeById(peers.values) })
     }
 
     override fun stop() {

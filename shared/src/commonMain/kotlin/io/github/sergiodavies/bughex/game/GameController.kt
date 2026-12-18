@@ -12,6 +12,7 @@ import io.github.sergiodavies.bughex.engine.ai.EngineConfig
 import io.github.sergiodavies.bughex.engine.ai.GameAI
 import io.github.sergiodavies.bughex.net.LineConnection
 import io.github.sergiodavies.bughex.net.Message
+import io.github.sergiodavies.bughex.net.LanAddresses
 import io.github.sergiodavies.bughex.net.TcpHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -353,9 +354,10 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     fun hostWifi(expansions: Expansions, colorChoice: HostColorChoice) {
         leaveNetworkGame()
         prepareHostGame(expansions, colorChoice)
-        val port = startTcpHost()
+        val addresses = hostAddresses()
+        val port = startTcpHost(addresses)
         _net.value = NetState(Transport.Wifi, isHost = true, status = NetState.Status.Waiting,
-            hostAddresses = platform.localAddresses(), port = port)
+            hostAddresses = addresses, port = port)
     }
 
     fun hostBluetooth(expansions: Expansions, colorChoice: HostColorChoice) {
@@ -379,12 +381,26 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         _ui.value = GameUi(BoardSnapshot.of(board), GameMode.Network, setOf(hostColor))
     }
 
-    fun joinWifi(host: String, port: Int) {
+    fun joinWifi(host: String, port: Int) = joinWifi(listOf(host), port)
+
+    /**
+     * Joins a game over the local network, trying the host's [addresses] in turn: those in one of
+     * this device's subnets first (a host may announce addresses this device can't reach).
+     */
+    fun joinWifi(addresses: List<String>, port: Int) {
         leaveNetworkGame()
-        _net.value = NetState(Transport.Wifi, isHost = false, status = NetState.Status.Connecting, lastAddress = host, lastPort = port)
+        val ranked = LanAddresses.rankForJoining(addresses)
+        _net.value = NetState(Transport.Wifi, isHost = false, status = NetState.Status.Connecting, lastAddress = ranked.first(), lastPort = port)
         scope.launch {
-            val conn = withContext(Dispatchers.IO) { runCatching { TcpHost.connect(host, port) } }
-            conn.onSuccess { onConnected(it) }.onFailure { netError("Couldn't connect to $host:$port (${it.message})") }
+            val conn = withContext(Dispatchers.IO) { runCatching { TcpHost.connectAny(ranked, port) } }
+            conn.onSuccess { c ->
+                // Remember the address that worked, for reconnecting
+                _net.update { it?.copy(lastAddress = c.peerName) }
+                onConnected(c)
+            }.onFailure {
+                val tried = if (ranked.size == 1) "${ranked[0]}:$port" else "${ranked.joinToString(", ")} (port $port)"
+                netError("Couldn't connect to $tried (${it.message})")
+            }
         }
     }
 
@@ -406,9 +422,10 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
             val keepUi = _ui.value
             closeConnection()
             if (n.transport == Transport.Wifi) {
-                val port = startTcpHost()
+                val addresses = hostAddresses()
+                val port = startTcpHost(addresses)
                 _net.value = n.copy(status = NetState.Status.Waiting, port = port, error = null,
-                    hostAddresses = platform.localAddresses())
+                    hostAddresses = addresses)
             } else {
                 val bt = platform.bluetooth ?: return
                 _net.value = n.copy(status = NetState.Status.Waiting, error = null)
@@ -537,8 +554,11 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         _net.value = null
     }
 
-    private fun startTcpHost(): Int {
-        val host = TcpHost(platform.advertiser(), platform.serviceName)
+    /** This device's addresses, the one on its default route first. */
+    private fun hostAddresses(): List<String> = LanAddresses.mainFirst(platform.localAddresses())
+
+    private fun startTcpHost(addresses: List<String>): Int {
+        val host = TcpHost(platform.advertiser(), platform.serviceName, addresses)
         lanHost = host
         return host.start(onConnected = { conn -> onMain { onConnected(conn) } }, onError = { e -> onMain { netError(e) } })
     }

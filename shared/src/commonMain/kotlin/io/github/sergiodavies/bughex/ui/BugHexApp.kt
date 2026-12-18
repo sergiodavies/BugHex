@@ -80,7 +80,7 @@ fun BugHexApp(
             PlatformBackHandler { leave() }
             val n = net
             when {
-                join == JoinKind.Wifi -> JoinWifiLobby(n, discover, onJoin = { h, p -> game.joinWifi(h, p) }, onCancel = leave)
+                join == JoinKind.Wifi -> JoinWifiLobby(n, discover, onJoin = { addresses, p -> game.joinWifi(addresses, p) }, onCancel = leave)
                 join == JoinKind.Bluetooth -> bluetoothJoinLobby(n, { a, name -> game.joinBluetooth(a, name) }, leave)
                 n != null && n.isHost -> HostLobby(n, onCancel = leave, onRetry = { game.reconnect() }, bluetoothExtras = bluetoothHostExtras)
                 else -> LaunchedEffect(Unit) { game.goHome() }

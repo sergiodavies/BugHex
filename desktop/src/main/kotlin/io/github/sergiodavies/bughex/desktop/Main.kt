@@ -99,10 +99,12 @@ private fun checkNetwork() {
     println("BugHex $appVersion network check")
     val addresses = io.github.sergiodavies.bughex.net.TcpHost.interfaceAddresses()
     println("Addresses other devices can join: ${addresses.ifEmpty { listOf("none (not on a network?)") }.joinToString()}")
+    io.github.sergiodavies.bughex.net.LanAddresses.primaryAddress()?.let { println("Main address (default route): $it") }
     val name = "BugHex check ${(1000..9999).random()}"
     val found = java.util.concurrent.CountDownLatch(1)
     val adv = MdnsAdvertiser()
-    adv.register(name, io.github.sergiodavies.bughex.net.DEFAULT_PORT)
+    adv.register(name, io.github.sergiodavies.bughex.net.DEFAULT_PORT,
+        io.github.sergiodavies.bughex.net.LanTxt.record(addresses, io.github.sergiodavies.bughex.net.LanTxt.newId()))
     val discovery = MdnsDiscovery { peers -> peers.firstOrNull { it.name == name }?.let { if (found.count > 0) { println("Found by mDNS: $it"); found.countDown() } } }
     discovery.start()
     val ok = found.await(15, java.util.concurrent.TimeUnit.SECONDS)

@@ -19,11 +19,14 @@ class NsdAdvertiser(context: Context) : ServiceAdvertiser {
     private val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
     private var registration: NsdManager.RegistrationListener? = null
 
-    override fun register(serviceName: String, port: Int) {
+    override fun register(serviceName: String, port: Int, txt: Map<String, String>) {
         val info = NsdServiceInfo().apply {
             this.serviceName = serviceName
             serviceType = SERVICE_TYPE
             this.port = port
+            for ((k, v) in txt) {
+                try { setAttribute(k, v) } catch (_: Exception) {}
+            }
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) {}
@@ -116,13 +119,17 @@ class LanDiscovery(context: Context, private val onPeers: (List<LanPeer>) -> Uni
                 override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) = done()
 
                 override fun onServiceResolved(info: NsdServiceInfo) {
-                    val host = if (Build.VERSION.SDK_INT >= 34) {
-                        info.hostAddresses.firstOrNull { it is Inet4Address }?.hostAddress ?: info.hostAddresses.firstOrNull()?.hostAddress
+                    val resolved = if (Build.VERSION.SDK_INT >= 34) {
+                        info.hostAddresses.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }
                     } else {
-                        info.host?.hostAddress
+                        listOfNotNull((info.host as? Inet4Address)?.hostAddress)
                     }
-                    if (host != null) {
-                        synchronized(lock) { peers[info.serviceName] = LanPeer(info.serviceName, host, info.port) }
+                    val attributes = try { info.attributes } catch (_: Exception) { emptyMap() }
+                    fun attr(key: String) = attributes[key]?.let { String(it, Charsets.UTF_8) }
+                    // The host's own list first (its main address leads), then what NSD resolved
+                    val addresses = (LanTxt.parseAddresses(attr(LanTxt.ADDRESSES)) + resolved).distinct()
+                    if (addresses.isNotEmpty()) {
+                        synchronized(lock) { peers[info.serviceName] = LanPeer(info.serviceName, addresses, info.port, attr(LanTxt.ID)) }
                         publish()
                     }
                     done()
@@ -139,7 +146,7 @@ class LanDiscovery(context: Context, private val onPeers: (List<LanPeer>) -> Uni
     }
 
     private fun publish() {
-        onPeers(synchronized(lock) { peers.values.toList() })
+        onPeers(synchronized(lock) { mergeById(peers.values) })
     }
 
     override fun stop() {

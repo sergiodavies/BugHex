@@ -92,6 +92,14 @@ class DesktopUiTest {
         rule.waitUntil(5_000) { game.screen.value == Screen.Home }
         rule.onNodeWithText("Continue game").assertExists()
 
+        // Hosting: the address on the main network is shown first, the others after it
+        onUi { game.hostWifi(io.github.sergiodavies.bughex.game.Expansions(), io.github.sergiodavies.bughex.game.HostColorChoice.White); game.openLobby() }
+        rule.waitUntil(5_000) { game.screen.value == Screen.Lobby }
+        rule.onNodeWithText("If it doesn't, join by address:").assertExists()
+        shot("desktop-07-hosting")
+        rule.runOnIdle { assertTrue(back.onBack()) }
+        rule.waitUntil(5_000) { game.screen.value == Screen.Home }
+
         rule.onAllNodesWithText("About and licences").onFirst().performClick()
         rule.onNodeWithText("Read the GNU GPL").assertExists()
         shot("desktop-05-about")
