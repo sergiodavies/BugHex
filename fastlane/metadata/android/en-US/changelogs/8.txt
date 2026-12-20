@@ -1,0 +1,1 @@
+New: Extreme level, where you choose how long the computer thinks; Move now to make it play at once.

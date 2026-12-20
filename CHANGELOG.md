@@ -2,7 +2,7 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
-## [Unreleased]
+## [0.4.0] - Unreleased
 
 - New: *Extreme* level against the computer, thinking for as long as you choose (from 1 second to
   an hour a move). The time is kept with the saved game and offered again for the next game.
