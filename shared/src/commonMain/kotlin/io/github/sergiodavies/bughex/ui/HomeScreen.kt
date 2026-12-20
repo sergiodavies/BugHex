@@ -80,6 +80,7 @@ fun HomeScreen(
     onSetDeviceId: (String?) -> Boolean = { true },
     /** The last time chosen for the Extreme level. */
     extremeSeconds: Int = AiLevel.DEFAULT_SECONDS,
+    onRecord: () -> Unit = {},
 ) {
     var renaming by remember { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(HomeMode.VsAi) }
@@ -229,7 +230,10 @@ fun HomeScreen(
         }
 
         Spacer(Modifier.height(8.dp))
-        TextButton(onClick = { showAbout = true }) { Text("About and licences") }
+        Row {
+            TextButton(onClick = onRecord) { Text("Your record") }
+            TextButton(onClick = { showAbout = true }) { Text("About and licences") }
+        }
     }
 
     if (showAbout) AboutDialog { showAbout = false }

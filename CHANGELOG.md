@@ -9,6 +9,18 @@ All notable changes to BugHex are listed here. Versions follow [semantic version
   At the timed levels (Hard, Expert, Extreme), *Move now* makes the computer play the best move it
   has found so far.
 - The computer levels are chips that wrap, so all five fit across a phone.
+- New: in games between two players (one device or two), a move waits for *Confirm* or *Take
+  back* before the turn passes; in network games it is sent only once confirmed. A move left
+  unconfirmed when the app closes is taken back.
+- New: undo in network games, as a request the other player allows or declines, for your last
+  move while they haven't replied to it.
+- New: chat in network games, saved with the game.
+- New: advantage bar (menu, off by default): the engine's estimate of who is ahead, or that a
+  player can force a win. Hints and the bar work in network games once both players agree.
+- New: *How bugs move*, from the menu or by long-pressing a piece in hand.
+- New: *Your record* on the home screen: games won, lost and drawn by computer level and by
+  player. Only games ended on the board count; each game counts once.
+- Network protocol version 3: both devices need BugHex 0.4 to play together.
 
 ## [0.3.2] - 2026-12-18
 

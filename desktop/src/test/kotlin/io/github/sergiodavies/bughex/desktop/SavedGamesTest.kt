@@ -108,6 +108,7 @@ class SavedGamesTest {
                 }
                 mover.onHexTapped(move.destination.q, move.destination.r)
             }
+            mover.confirmMove()
         }
         waitUntil { players.all { it.ui.value.snapshot.currentTurn == snap.currentTurn + 1 } }
     }
@@ -186,6 +187,7 @@ class SavedGamesTest {
         onUi { a.startPassAndPlay(Expansions(mosquito = false)) }
         onUi { a.onHandPieceTapped(PieceName.wG1) }
         onUi { a.onHexTapped(0, 0) }
+        onUi { a.confirmMove() }
         val local = onUi { a.ui.value.snapshot.gameString }
         close(a)
 
@@ -317,7 +319,7 @@ class SavedGamesTest {
     @Test
     fun helloCarriesIdAndName() {
         val m = Message.Hello(Message.PROTOCOL_VERSION, "k3x9", "Sergio's Zenfone 8 Flip")
-        assertEquals("HELLO bughex 2 k3x9 Sergio's Zenfone 8 Flip", m.encode())
+        assertEquals("HELLO bughex 3 k3x9 Sergio's Zenfone 8 Flip", m.encode())
         assertEquals(m, Message.decode(m.encode()))
         assertEquals(Message.Hello(2, null, null), Message.decode("HELLO bughex 2"))
     }
@@ -399,10 +401,12 @@ class SavedGamesTest {
         phone.send(Message.Hello(Message.PROTOCOL_VERSION))
         assertEquals(Message.PROTOCOL_VERSION, (received.poll(10, TimeUnit.SECONDS) as Message.Hello).version)
         assertEquals(Message.Start(0, "wireid", "Base;InProgress;White[2];wG1;bG1 wG1-"), received.poll(10, TimeUnit.SECONDS))
+        assertEquals(Message.Assist(false), received.poll(10, TimeUnit.SECONDS))
 
         // A copy that isn't this game plus moves: the host sends its own again
         phone.send(Message.Sync("Base;InProgress;Black[2];wA1;bA1 wA1-;wQ -wA1"))
         assertEquals(Message.Start(0, "wireid", "Base;InProgress;White[2];wG1;bG1 wG1-"), received.poll(10, TimeUnit.SECONDS))
+        assertEquals(Message.Assist(false), received.poll(10, TimeUnit.SECONDS))
 
         // This game plus a move: taken
         phone.send(Message.Sync("Base;InProgress;Black[2];wG1;bG1 wG1-;wQ -wG1"))

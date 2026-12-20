@@ -42,6 +42,7 @@ fun BugHexApp(
     val net by game.net.collectAsState()
     val savedGames by game.savedGames.collectAsState()
     val extremeSeconds by game.extremeSeconds.collectAsState()
+    val tallies by game.tallies.collectAsState()
     val deviceName by game.deviceName.collectAsState()
     val deviceId by game.deviceIdFlow.collectAsState()
     val knownHosts by game.knownHosts.collectAsState()
@@ -102,7 +103,10 @@ fun BugHexApp(
             deviceId = deviceId,
             onSetDeviceId = { id -> if (id == null) { game.newDeviceId(); true } else game.setDeviceId(id) },
             extremeSeconds = extremeSeconds,
+            onRecord = { game.openRecord() },
         )
+
+        Screen.Record -> RecordScreen(tallies, onReset = game::resetRecord, onBack = { game.goHome() })
 
         Screen.SavedGames -> SavedGamesScreen(
             games = savedGames,
@@ -153,6 +157,14 @@ fun BugHexApp(
                     onReconnect = game::reconnect,
                     onMessageShown = game::consumeMessage,
                     onMoveNow = game::moveNow,
+                    onConfirm = game::confirmMove,
+                    onTakeBack = game::takeBackMove,
+                    onAnswerUndo = game::answerUndo,
+                    onAskAssist = game::askAssist,
+                    onAnswerAssist = game::answerAssist,
+                    onSendChat = game::sendChat,
+                    onChatRead = game::chatRead,
+                    onShowAdvantage = game::setShowAdvantage,
                 ),
             )
         }

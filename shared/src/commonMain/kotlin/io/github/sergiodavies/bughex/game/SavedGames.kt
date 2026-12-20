@@ -35,6 +35,10 @@ data class SavedGame(
     val lastPort: Int = 0,
     /** Seconds a move, for [AiLevel.Extreme]. */
     val aiSeconds: Int = AiLevel.DEFAULT_SECONDS,
+    /** Network game: both players agreed to allow hints and the advantage bar. */
+    val assist: Boolean = false,
+    /** Network game: the chat, oldest first (at most [MAX_CHAT] lines). */
+    val chat: List<ChatLine> = emptyList(),
 ) {
     val turn: Int get() = GameStrings.moves(gameString).size
     val colorToMove: Int get() = if (turn % 2 == 0) PlayerColor.White else PlayerColor.Black
@@ -56,15 +60,24 @@ data class SavedGame(
             peerId?.let { add("peerid=${it.oneLine()}") }
             lastAddress?.let { add("address=${it.oneLine()}") }
             add("port=$lastPort")
+            if (assist) add("assist=true")
+            for (c in chat.takeLast(MAX_CHAT)) add("chat=${if (c.mine) 1 else 0}\t${c.time}\t${c.text.oneLine()}")
         }
     }.joinToString("\n")
 
     companion object {
         private fun String.oneLine() = replace('\n', ' ').replace('\r', ' ')
 
+        /** Chat lines kept with a game. */
+        const val MAX_CHAT = 200
+
         fun newId(): String = Random.nextLong().toULong().toString(36)
 
         internal fun decode(text: String): SavedGame? = try {
+            val chat = text.lines().filter { it.startsWith("chat=") }.mapNotNull { line ->
+                val p = line.removePrefix("chat=").split('\t', limit = 3)
+                if (p.size == 3) ChatLine(p[0] == "1", p[2], p[1].toLongOrNull() ?: 0L) else null
+            }
             val f = text.lines().mapNotNull { line ->
                 val i = line.indexOf('=')
                 if (i > 0) line.substring(0, i) to line.substring(i + 1) else null
@@ -85,12 +98,17 @@ data class SavedGame(
                 peerId = f["peerid"],
                 lastAddress = f["address"],
                 lastPort = f["port"]?.toIntOrNull() ?: 0,
+                assist = f["assist"] == "true",
+                chat = chat,
             )
         } catch (_: Exception) {
             null
         }
     }
 }
+
+/** One chat message: sent from this device ([mine]) or received, at [time] (milliseconds since 1970). */
+data class ChatLine(val mine: Boolean, val text: String, val time: Long)
 
 /** Comparing games by their moves, for resuming network games. */
 object GameStrings {
