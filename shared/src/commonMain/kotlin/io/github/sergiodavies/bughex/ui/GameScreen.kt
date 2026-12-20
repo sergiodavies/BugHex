@@ -76,6 +76,8 @@ class GameActions(
     val onRematch: () -> Unit,
     val onReconnect: () -> Unit,
     val onMessageShown: () -> Unit,
+    /** Tells the computer to stop thinking and play the best move found so far. */
+    val onMoveNow: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,6 +132,16 @@ fun GameScreen(ui: GameUi, net: NetState?, actions: GameActions) {
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (ui.aiThinking) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (ui.aiThinking && ui.aiLevel.isTimed && ui.mode == GameMode.VsAi) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Thinking up to ${secondsText((ui.aiLevel.thinkMillis(ui.aiSeconds) / 1000).toInt())} a move",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = actions.onMoveNow) { Text("Move now") }
+                }
+            }
 
             if (net != null && ui.mode == GameMode.Network && net.status != NetState.Status.Connected) {
                 Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {

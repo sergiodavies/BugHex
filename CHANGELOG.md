@@ -2,6 +2,14 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+- New: *Extreme* level against the computer, thinking for as long as you choose (from 1 second to
+  an hour a move). The time is kept with the saved game and offered again for the next game.
+  At the timed levels (Hard, Expert, Extreme), *Move now* makes the computer play the best move it
+  has found so far.
+- The computer levels are chips that wrap, so all five fit across a phone.
+
 ## [0.3.2] - 2026-12-18
 
 - New: *Your hosts* can be put in any order: *Reorder* on the join screen shows arrows to move each

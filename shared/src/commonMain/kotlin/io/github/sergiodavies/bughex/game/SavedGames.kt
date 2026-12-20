@@ -33,6 +33,8 @@ data class SavedGame(
     /** Guest: the host's address (Wi-Fi) or Bluetooth address it last joined. */
     val lastAddress: String? = null,
     val lastPort: Int = 0,
+    /** Seconds a move, for [AiLevel.Extreme]. */
+    val aiSeconds: Int = AiLevel.DEFAULT_SECONDS,
 ) {
     val turn: Int get() = GameStrings.moves(gameString).size
     val colorToMove: Int get() = if (turn % 2 == 0) PlayerColor.White else PlayerColor.Black
@@ -44,6 +46,7 @@ data class SavedGame(
         add("game=$gameString")
         add("colors=${localColors.sorted().joinToString(",")}")
         add("level=${aiLevel.name}")
+        if (aiLevel == AiLevel.Extreme) add("seconds=$aiSeconds")
         add("created=$created")
         add("updated=$updated")
         if (mode == GameMode.Network) {
@@ -73,6 +76,7 @@ data class SavedGame(
                 localColors = f.getValue("colors").split(',').filter { it.isNotBlank() }.map { it.toInt() }.toSet()
                     .ifEmpty { setOf(PlayerColor.White) },
                 aiLevel = f["level"]?.let { runCatching { AiLevel.valueOf(it) }.getOrNull() } ?: AiLevel.Medium,
+                aiSeconds = f["seconds"]?.toIntOrNull()?.coerceIn(AiLevel.MIN_SECONDS, AiLevel.MAX_SECONDS) ?: AiLevel.DEFAULT_SECONDS,
                 created = f["created"]?.toLongOrNull() ?: 0L,
                 updated = f["updated"]?.toLongOrNull() ?: 0L,
                 transport = f["transport"]?.let { runCatching { Transport.valueOf(it) }.getOrNull() } ?: Transport.Wifi,

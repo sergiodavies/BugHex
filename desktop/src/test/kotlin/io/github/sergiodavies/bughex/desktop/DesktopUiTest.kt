@@ -8,6 +8,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -269,6 +272,46 @@ class DesktopUiTest {
         // Tapping the game tries them all, recommended first
         rule.onNodeWithText("BugHex lagrange · your saved game (2 moves)").performClick()
         rule.runOnIdle { assertEquals(setOf("192.168.240.3", "10.0.0.5"), joined!!.toSet()) }
+    }
+
+    /** Extreme on a phone-wide screen: the five levels fit, the time is checked, then "Move now". */
+    @Test
+    fun extremeLevel() {
+        var started: io.github.sergiodavies.bughex.ui.StartRequest? = null
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(io.github.sergiodavies.bughex.ui.LocalAppInfo provides desktopAppInfo) {
+                io.github.sergiodavies.bughex.ui.BugHexTheme {
+                    androidx.compose.material3.Surface(androidx.compose.ui.Modifier.width(360.dp)) {
+                        io.github.sergiodavies.bughex.ui.HomeScreen(
+                            latestGame = null, savedCount = 0, onContinue = {}, onSavedGames = {},
+                            onStart = { started = it }, extremeSeconds = 45,
+                        )
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Extreme").performClick()
+        rule.onNodeWithText("45").assertExists()
+        rule.onNodeWithText("45 s a move").assertExists()
+        rule.onNodeWithText("45").performTextReplacement("0")
+        rule.onNodeWithText("Start").assertIsNotEnabled()
+        rule.onNodeWithText("0").performTextReplacement("90")
+        rule.onNodeWithText("1 min 30 s a move").assertExists()
+        shot("desktop-16-extreme-level")
+        rule.onNodeWithText("Start").performClick()
+        rule.runOnIdle { assertEquals(io.github.sergiodavies.bughex.ui.StartRequest.VsAi(io.github.sergiodavies.bughex.game.Expansions(), 0, AiLevel.Extreme, 90), (started as io.github.sergiodavies.bughex.ui.StartRequest.VsAi).copy(humanColor = 0)) }
+    }
+
+    @Test
+    fun movingNowAtTheExtremeLevel() {
+        rule.setContent { DesktopContent(game, platform, back) }
+        onUi { game.startVsAi(io.github.sergiodavies.bughex.game.Expansions(), 1, AiLevel.Extreme, 600) }
+        rule.waitUntil(5_000) { game.ui.value.aiThinking && game.ui.value.aiDepth >= 2 }
+        rule.onNodeWithText("Thinking up to 10 min a move").assertExists()
+        shot("desktop-17-move-now")
+        rule.onNodeWithText("Move now").performClick()
+        rule.waitUntil(5_000) { game.ui.value.snapshot.currentTurn == 1 && !game.ui.value.aiThinking }
+        rule.onNodeWithText("Move now").assertDoesNotExist()
     }
 
     @Test

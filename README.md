@@ -27,9 +27,10 @@ Jon Thysell or the Mzinga project.*
 ## Features
 
 - **Rules**: the base game plus the Mosquito, Ladybug and Pillbug expansions, in any combination.
-- **Against the computer**: Mzinga's AI with its trained weights, at four levels: looking one or
-  two moves ahead, or thinking for about 2 or 8 seconds a move. It runs in the background on
-  several cores, like Mzinga's own engine.
+- **Against the computer**: Mzinga's AI with its trained weights, at five levels: looking one or
+  two moves ahead, thinking for about 2 or 8 seconds a move, or *Extreme*, thinking for as long
+  as you choose (1 second to an hour a move), with *Move now* to make it play the best move found
+  so far. It runs in the background on several cores, like Mzinga's own engine.
 - **Same device**: two players take turns.
 - **Two devices over Wi-Fi**: the host advertises the game on the local network and the other
   device picks it from a list, or types the host's address and port (this also works over a

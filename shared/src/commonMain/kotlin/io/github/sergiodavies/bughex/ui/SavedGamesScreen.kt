@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.sergiodavies.bughex.game.DeviceWords
 import io.github.sergiodavies.bughex.game.GameMode
+import io.github.sergiodavies.bughex.game.AiLevel
 import io.github.sergiodavies.bughex.game.SavedGame
 import io.github.sergiodavies.bughex.game.Transport
 import io.github.sergiodavies.bughex.game.colorName
@@ -47,7 +48,7 @@ import java.time.format.FormatStyle
 
 /** One line naming a saved game: what kind of game and against whom. */
 fun savedGameTitle(g: SavedGame, w: DeviceWords): String = when (g.mode) {
-    GameMode.VsAi -> "Against the computer (${g.aiLevel.label})"
+    GameMode.VsAi -> "Against the computer (${levelLabel(g.aiLevel, g.aiSeconds)})"
     GameMode.PassAndPlay -> "Two players on ${w.thisDevice}"
     GameMode.Network -> "With ${g.peerName ?: "another device"}"
 }
@@ -156,4 +157,19 @@ fun SavedGamesScreen(games: List<SavedGame>, onResume: (SavedGame) -> Unit, onDe
 fun continueLabel(g: SavedGame, w: DeviceWords): String = when (g.mode) {
     GameMode.Network -> if (g.isHost) "Continue: host the game with ${g.peerName ?: "the other device"} again" else "Continue: rejoin ${g.peerName ?: "the host"}"
     else -> "Continue: ${savedGameTitle(g, w).replaceFirstChar { it.lowercase() }}"
+}
+
+/** "Hard", or "Extreme, 45 s" with the time chosen for the Extreme level. */
+fun levelLabel(level: AiLevel, seconds: Int): String =
+    if (level == AiLevel.Extreme) "${level.label}, ${secondsText(seconds)}" else level.label
+
+/** 45 → "45 s", 90 → "1 min 30 s", 120 → "2 min". */
+fun secondsText(seconds: Int): String {
+    val m = seconds / 60
+    val s = seconds % 60
+    return when {
+        m == 0 -> "$s s"
+        s == 0 -> "$m min"
+        else -> "$m min $s s"
+    }
 }

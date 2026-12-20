@@ -61,6 +61,8 @@ data class GameUi(
     /** Colors this device may move. */
     val localColors: Set<Int>,
     val aiLevel: AiLevel = AiLevel.Medium,
+    /** Seconds a move for [AiLevel.Extreme]. */
+    val aiSeconds: Int = AiLevel.DEFAULT_SECONDS,
     val aiThinking: Boolean = false,
     val aiDepth: Int = 0,
     val selected: Int? = null,
@@ -133,6 +135,13 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     val deviceName: StateFlow<String> = _deviceName.asStateFlow()
 
     /** Sets the name other devices see; a blank name goes back to the default. */
+    private val _extremeSeconds = MutableStateFlow(
+        platform.store.getInt(KEY_EXTREME_SECONDS, AiLevel.DEFAULT_SECONDS).coerceIn(AiLevel.MIN_SECONDS, AiLevel.MAX_SECONDS),
+    )
+
+    /** The last time chosen for the Extreme level, offered again on the home screen. */
+    val extremeSeconds: StateFlow<Int> = _extremeSeconds.asStateFlow()
+
     fun setDeviceName(name: String) {
         val clean = name.replace(Regex("\\s+"), " ").trim().take(MAX_NAME_LENGTH)
         if (clean.isEmpty() || clean == platform.defaultDeviceName) {
@@ -212,9 +221,15 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
 
     // region Starting games
 
-    fun startVsAi(expansions: Expansions, humanColor: Int, level: AiLevel) {
+    /** [seconds]: how long the computer thinks a move at [AiLevel.Extreme] (ignored by the other levels). */
+    fun startVsAi(expansions: Expansions, humanColor: Int, level: AiLevel, seconds: Int = _extremeSeconds.value) {
         leaveNetworkGame()
-        startLocal(Board(expansions.gameType), GameMode.VsAi, setOf(humanColor), level)
+        val s = seconds.coerceIn(AiLevel.MIN_SECONDS, AiLevel.MAX_SECONDS)
+        if (level == AiLevel.Extreme && s != _extremeSeconds.value) {
+            _extremeSeconds.value = s
+            platform.store.put(mapOf(KEY_EXTREME_SECONDS to s))
+        }
+        startLocal(Board(expansions.gameType), GameMode.VsAi, setOf(humanColor), level, seconds = s)
     }
 
     fun startPassAndPlay(expansions: Expansions) {
@@ -242,7 +257,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
             saved.mode != GameMode.Network -> {
                 leaveNetworkGame()
                 val colors = if (saved.mode == GameMode.VsAi) saved.localColors.take(1).toSet() else setOf(PlayerColor.White, PlayerColor.Black)
-                startLocal(restored, saved.mode, colors, saved.aiLevel, id = saved.id, created = saved.created)
+                startLocal(restored, saved.mode, colors, saved.aiLevel, id = saved.id, created = saved.created, seconds = saved.aiSeconds)
             }
             saved.isHost -> {
                 leaveNetworkGame()
@@ -289,8 +304,9 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     private fun startLocal(
         newBoard: Board, mode: GameMode, localColors: Set<Int>, level: AiLevel,
         id: String = SavedGame.newId(), created: Long = System.currentTimeMillis(),
+        seconds: Int = _extremeSeconds.value,
     ) {
-        useGame(newBoard, mode, localColors, id, created, level)
+        useGame(newBoard, mode, localColors, id, created, level, seconds)
         ai = if (mode == GameMode.VsAi) engineConfig.getGameAI(board.gameType) else null
         _screen.value = Screen.Game
         save()
@@ -298,13 +314,13 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     }
 
     /** Makes [newBoard] the current game, saved under [id]. */
-    private fun useGame(newBoard: Board, mode: GameMode, localColors: Set<Int>, id: String, created: Long, level: AiLevel = AiLevel.Medium) {
+    private fun useGame(newBoard: Board, mode: GameMode, localColors: Set<Int>, id: String, created: Long, level: AiLevel = AiLevel.Medium, seconds: Int = AiLevel.DEFAULT_SECONDS) {
         cancelAi()
         board = newBoard
         ai = null
         gameId = id
         gameCreated = created
-        _ui.value = GameUi(BoardSnapshot.of(board), mode, localColors, aiLevel = level)
+        _ui.value = GameUi(BoardSnapshot.of(board), mode, localColors, aiLevel = level, aiSeconds = seconds)
     }
 
     fun goHome() {
@@ -448,7 +464,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         val clone = board.clone()
         val key = board.zobristKey
         val level = state.aiLevel
-        val token = CancellationToken(level.timeMillis)
+        val token = CancellationToken(level.thinkMillis(state.aiSeconds))
         aiToken = token
         engineAi.bestMoveFound = { args -> _ui.update { it.copy(aiDepth = args.depth) } }
         _ui.update { it.copy(aiThinking = true, aiDepth = 0) }
@@ -471,6 +487,11 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
                 afterMove()
             }
         }
+    }
+
+    /** Stops the computer's search: it plays the best move it has found so far. */
+    fun moveNow() {
+        if (_ui.value.aiThinking && _ui.value.aiLevel.isTimed) aiToken?.cancel()
     }
 
     private fun cancelAi() {
@@ -504,6 +525,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
                 gameString = board.getGameString(),
                 localColors = state.localColors,
                 aiLevel = state.aiLevel,
+                aiSeconds = state.aiSeconds,
                 created = gameCreated,
                 updated = now,
                 transport = n?.transport ?: Transport.Wifi,
@@ -850,6 +872,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     companion object {
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_NAME = "device_name"
+        private const val KEY_EXTREME_SECONDS = "extreme_seconds"
         const val MAX_NAME_LENGTH = 40
         val DEVICE_ID_PATTERN = Regex("[A-Za-z0-9_-]{1,32}")
     }

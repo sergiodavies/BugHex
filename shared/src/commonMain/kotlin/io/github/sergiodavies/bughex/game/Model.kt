@@ -23,6 +23,21 @@ enum class AiLevel(val label: String, val depth: Int, val timeMillis: Long) {
     Medium("Medium", 2, 0),
     Hard("Hard", Int.MAX_VALUE, 2_000),
     Expert("Expert", Int.MAX_VALUE, 8_000),
+    /** Thinks for as many seconds as the player chooses (see [thinkMillis]). */
+    Extreme("Extreme", Int.MAX_VALUE, 0),
+    ;
+
+    /** How long the computer thinks: [seconds] is the player's choice, used only by [Extreme]. */
+    fun thinkMillis(seconds: Int): Long = if (this == Extreme) seconds.coerceIn(MIN_SECONDS, MAX_SECONDS) * 1_000L else timeMillis
+
+    /** True if the search is stopped by time, so the computer can be told to move now. */
+    val isTimed: Boolean get() = this == Extreme || timeMillis > 0
+
+    companion object {
+        const val MIN_SECONDS = 1
+        const val MAX_SECONDS = 3_600
+        const val DEFAULT_SECONDS = 30
+    }
 }
 
 data class Expansions(val mosquito: Boolean = true, val ladybug: Boolean = true, val pillbug: Boolean = true) {

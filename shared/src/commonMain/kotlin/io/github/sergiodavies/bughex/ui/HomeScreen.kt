@@ -38,6 +38,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -56,7 +59,8 @@ enum class HomeMode { VsAi, PassAndPlay, TwoPhones }
 
 /** What the home screen asks for when a game is started. */
 sealed class StartRequest {
-    data class VsAi(val expansions: Expansions, val humanColor: Int, val level: AiLevel) : StartRequest()
+    /** [seconds]: thinking time a move at [AiLevel.Extreme]. */
+    data class VsAi(val expansions: Expansions, val humanColor: Int, val level: AiLevel, val seconds: Int = AiLevel.DEFAULT_SECONDS) : StartRequest()
     data class PassAndPlay(val expansions: Expansions) : StartRequest()
     data class Host(val transport: Transport, val expansions: Expansions, val color: HostColorChoice) : StartRequest()
     data class Join(val transport: Transport) : StartRequest()
@@ -74,6 +78,8 @@ fun HomeScreen(
     deviceId: String = "",
     /** Sets the installation id (debugging); null asks for a new random one. Returns false if invalid. */
     onSetDeviceId: (String?) -> Boolean = { true },
+    /** The last time chosen for the Extreme level. */
+    extremeSeconds: Int = AiLevel.DEFAULT_SECONDS,
 ) {
     var renaming by remember { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(HomeMode.VsAi) }
@@ -82,6 +88,7 @@ fun HomeScreen(
     var pillbug by rememberSaveable { mutableStateOf(true) }
     var colorChoice by rememberSaveable { mutableStateOf(HostColorChoice.White) }
     var level by rememberSaveable { mutableStateOf(AiLevel.Medium) }
+    var secondsText by rememberSaveable(extremeSeconds) { mutableStateOf(extremeSeconds.toString()) }
     var transport by rememberSaveable { mutableStateOf(Transport.Wifi) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
 
@@ -143,9 +150,10 @@ fun HomeScreen(
                 Text("You play", style = MaterialTheme.typography.titleSmall)
                 ColorChoiceRow(colorChoice) { colorChoice = it }
                 Text("Computer strength", style = MaterialTheme.typography.titleSmall)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    AiLevel.entries.forEachIndexed { i, l ->
-                        SegmentedButton(selected = level == l, onClick = { level = l }, shape = SegmentedButtonDefaults.itemShape(i, AiLevel.entries.size)) { Text(l.label) }
+                // Chips rather than a segmented row: five levels don't fit across a phone
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AiLevel.entries.forEach { l ->
+                        FilterChip(selected = level == l, onClick = { level = l }, label = { Text(l.label) })
                     }
                 }
                 Text(
@@ -154,17 +162,36 @@ fun HomeScreen(
                         AiLevel.Medium -> "Looks two moves ahead."
                         AiLevel.Hard -> "Thinks for about 2 seconds a move."
                         AiLevel.Expert -> "Thinks for about 8 seconds a move."
+                        AiLevel.Extreme -> "Thinks for as long as you choose. While it thinks, you can tell it to move now."
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )
+                val seconds = secondsText.trim().toIntOrNull()?.takeIf { it in AiLevel.MIN_SECONDS..AiLevel.MAX_SECONDS }
+                if (level == AiLevel.Extreme) {
+                    OutlinedTextField(
+                        value = secondsText,
+                        onValueChange = { t -> secondsText = t.filter { it.isDigit() }.take(4) },
+                        label = { Text("Seconds a move") },
+                        supportingText = {
+                            Text(
+                                if (seconds != null) secondsText(seconds) + " a move"
+                                else "From ${AiLevel.MIN_SECONDS} to ${AiLevel.MAX_SECONDS} (one hour)",
+                            )
+                        },
+                        isError = seconds == null,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Button(onClick = {
                     val human = when (colorChoice) {
                         HostColorChoice.White -> PlayerColor.White
                         HostColorChoice.Black -> PlayerColor.Black
                         HostColorChoice.Random -> if (Random.nextBoolean()) PlayerColor.White else PlayerColor.Black
                     }
-                    onStart(StartRequest.VsAi(expansions, human, level))
-                }, modifier = Modifier.fillMaxWidth()) { Text("Start") }
+                    onStart(StartRequest.VsAi(expansions, human, level, seconds ?: extremeSeconds))
+                }, enabled = level != AiLevel.Extreme || seconds != null, modifier = Modifier.fillMaxWidth()) { Text("Start") }
             }
             HomeMode.PassAndPlay -> {
                 Text("Two players take turns on ${w.thisDevice}.", style = MaterialTheme.typography.bodyMedium)

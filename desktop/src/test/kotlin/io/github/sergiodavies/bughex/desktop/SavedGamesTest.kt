@@ -210,6 +210,40 @@ class SavedGamesTest {
         assertEquals(listOf(games[0].id), onUi { b.savedGames.value.map { it.id } })
     }
 
+    /** Extreme: the chosen time is kept with the game and offered again; "Move now" ends the search. */
+    @Test
+    fun extremeLevelKeepsItsTimeAndCanBeToldToMoveNow() {
+        val a = app("extreme")
+        assertEquals(AiLevel.DEFAULT_SECONDS, onUi { a.extremeSeconds.value })
+        // The player is Black, so the computer moves first, with two minutes to think
+        onUi { a.startVsAi(Expansions(), 1, AiLevel.Extreme, 120) }
+        assertEquals(120, onUi { a.ui.value.aiSeconds })
+        waitUntil { a.ui.value.aiThinking }
+        Thread.sleep(300)
+        val asked = System.currentTimeMillis()
+        onUi { a.moveNow() }
+        waitUntil(5_000) { a.ui.value.snapshot.currentTurn == 1 && !a.ui.value.aiThinking }
+        assertTrue(System.currentTimeMillis() - asked < 5_000)
+        assertEquals(120, onUi { a.extremeSeconds.value })
+        val saved = store("extreme").list().single()
+        assertEquals(AiLevel.Extreme, saved.aiLevel)
+        assertEquals(120, saved.aiSeconds)
+        close(a)
+
+        // After a restart: the time is offered again, and the resumed game keeps it
+        val b = app("extreme")
+        assertEquals(120, onUi { b.extremeSeconds.value })
+        onUi { assertTrue(b.resume(saved.id)) }
+        assertEquals(AiLevel.Extreme, onUi { b.ui.value.aiLevel })
+        assertEquals(120, onUi { b.ui.value.aiSeconds })
+
+        // A time out of range in the file is brought within range
+        val file = File(dir, "extreme-games").listFiles()!!.single()
+        assertTrue(file.readText().lines().contains("seconds=120"))
+        file.writeText(file.readText().replace("seconds=120", "seconds=99999"))
+        assertEquals(AiLevel.MAX_SECONDS, store("extreme").list().single().aiSeconds)
+    }
+
     /** Both apps closed mid-game (same copies on both): the host hosts again, the guest rejoins. */
     @Test
     fun networkGameResumesAfterBothAppsWereClosed() {
