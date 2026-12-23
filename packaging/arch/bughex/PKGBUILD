@@ -32,7 +32,9 @@ build() {
 
 check() {
   cd "BugHex-$pkgver"
-  _gradle :engine:test :desktop:test
+  # The tests need no screen: without a display Java runs them headless. A DISPLAY that refuses
+  # the connection (as from some Wayland sessions) would fail every one of them instead.
+  (unset DISPLAY; _gradle :engine:test :desktop:test)
 }
 
 package() {

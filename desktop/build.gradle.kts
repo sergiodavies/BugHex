@@ -45,6 +45,9 @@ tasks.test {
     useJUnit()
     systemProperty("bughex.screenshots", layout.buildDirectory.dir("screenshots").get().asFile.path)
     maxHeapSize = "2g"
+    // No screen needed (screenshots are drawn off-screen). Without this, a DISPLAY that refuses the
+    // connection (e.g. building the Arch package from a Wayland session) fails every Swing test.
+    systemProperty("java.awt.headless", "true")
 }
 
 compose.desktop {
