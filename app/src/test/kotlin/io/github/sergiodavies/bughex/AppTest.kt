@@ -27,6 +27,7 @@ import io.github.sergiodavies.bughex.game.NetState
 import io.github.sergiodavies.bughex.game.Screen
 import io.github.sergiodavies.bughex.ui.Hex
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -209,6 +210,12 @@ class AppTest {
             vm.onHexTapped(move.destination.q, move.destination.r)
         }
         rule.waitForIdle()
+        // Two players on one device: the winning move waits to be confirmed
+        assertTrue(vm.ui.value.pendingMove)
+        assertFalse(vm.ui.value.finished)
+        shot("06b-confirm-move")
+        rule.runOnUiThread { vm.confirmMove() }
+        rule.waitForIdle()
         assertTrue(vm.ui.value.snapshot.gameOver)
         shot("07-game-over")
     }
@@ -288,6 +295,7 @@ class NetworkGameTest {
                 }
                 mover.onHexTapped(move.destination.q, move.destination.r)
             }
+            mover.confirmMove()
             idleUntil { other.ui.value.snapshot.currentTurn == turn + 1 }
             assertEquals(mover.ui.value.snapshot.gameString, other.ui.value.snapshot.gameString)
         }

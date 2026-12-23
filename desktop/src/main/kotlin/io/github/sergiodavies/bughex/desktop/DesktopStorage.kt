@@ -85,6 +85,6 @@ class DesktopStore(dirs: DesktopDirs) : KeyValueStore {
         const val DATA_FILE = "data.properties"
 
         /** Preferences: the only keys kept in the config folder (the device name and the player's hosts). */
-        val CONFIG_KEYS = setOf("device_name", "known_hosts")
+        val CONFIG_KEYS = setOf("device_name", "known_hosts", "extreme_seconds", "show_advantage")
     }
 }

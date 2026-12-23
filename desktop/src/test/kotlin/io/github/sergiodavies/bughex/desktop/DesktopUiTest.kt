@@ -8,6 +8,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,6 +18,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import io.github.sergiodavies.bughex.game.AiLevel
 import io.github.sergiodavies.bughex.game.GameController
 import io.github.sergiodavies.bughex.game.GameMode
@@ -269,6 +274,152 @@ class DesktopUiTest {
         // Tapping the game tries them all, recommended first
         rule.onNodeWithText("BugHex lagrange · your saved game (2 moves)").performClick()
         rule.runOnIdle { assertEquals(setOf("192.168.240.3", "10.0.0.5"), joined!!.toSet()) }
+    }
+
+    /** Extreme on a phone-wide screen: the five levels fit, the time is checked, then "Move now". */
+    @Test
+    fun extremeLevel() {
+        var started: io.github.sergiodavies.bughex.ui.StartRequest? = null
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(io.github.sergiodavies.bughex.ui.LocalAppInfo provides desktopAppInfo) {
+                io.github.sergiodavies.bughex.ui.BugHexTheme {
+                    androidx.compose.material3.Surface(androidx.compose.ui.Modifier.width(360.dp)) {
+                        io.github.sergiodavies.bughex.ui.HomeScreen(
+                            latestGame = null, savedCount = 0, onContinue = {}, onSavedGames = {},
+                            onStart = { started = it }, extremeSeconds = 45,
+                        )
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Extreme").performClick()
+        rule.onNodeWithText("45").assertExists()
+        rule.onNodeWithText("45 s a move").assertExists()
+        rule.onNodeWithText("45").performTextReplacement("0")
+        rule.onNodeWithText("Start").assertIsNotEnabled()
+        rule.onNodeWithText("0").performTextReplacement("90")
+        rule.onNodeWithText("1 min 30 s a move").assertExists()
+        shot("desktop-16-extreme-level")
+        rule.onNodeWithText("Start").performClick()
+        rule.runOnIdle { assertEquals(io.github.sergiodavies.bughex.ui.StartRequest.VsAi(io.github.sergiodavies.bughex.game.Expansions(), 0, AiLevel.Extreme, 90), (started as io.github.sergiodavies.bughex.ui.StartRequest.VsAi).copy(humanColor = 0)) }
+    }
+
+    @Test
+    fun movingNowAtTheExtremeLevel() {
+        rule.setContent { DesktopContent(game, platform, back) }
+        onUi { game.startVsAi(io.github.sergiodavies.bughex.game.Expansions(), 1, AiLevel.Extreme, 600) }
+        rule.waitUntil(5_000) { game.ui.value.aiThinking && game.ui.value.aiDepth >= 2 }
+        rule.onNodeWithText("Thinking up to 10 min a move").assertExists()
+        shot("desktop-17-move-now")
+        rule.onNodeWithText("Move now").performClick()
+        rule.waitUntil(5_000) { game.ui.value.snapshot.currentTurn == 1 && !game.ui.value.aiThinking }
+        rule.onNodeWithText("Move now").assertDoesNotExist()
+    }
+
+    /** Two players on one device: the move waits for Confirm, with the advantage bar shown. */
+    @Test
+    fun confirmingAMoveWithTheAdvantageBar() {
+        rule.setContent { DesktopContent(game, platform, back) }
+        onUi { game.loadGame(STACKED_GAME, GameMode.PassAndPlay) }
+        onUi { game.setShowAdvantage(true) }
+        rule.waitUntil(10_000) { game.ui.value.advantage != null }
+        onUi {
+            val m = game.ui.value.snapshot.validMoves.first { it.source.stack < 0 }
+            game.onHandPieceTapped(m.pieceName)
+            game.onHexTapped(m.destination.q, m.destination.r)
+        }
+        rule.waitUntil(10_000) { game.ui.value.pendingMove && game.ui.value.advantage != null }
+        rule.onNodeWithText("Confirm").assertExists() // landscape: under the player's tray
+        shot("desktop-18-confirm-and-advantage")
+        rule.onNodeWithText("Take back").performClick()
+        rule.waitUntil(5_000) { !game.ui.value.pendingMove }
+        rule.onNodeWithText("Confirm").assertDoesNotExist()
+    }
+
+    /** How bugs move: from the menu, and by long-pressing a piece in the tray. */
+    @Test
+    fun howBugsMove() {
+        rule.setContent { DesktopContent(game, platform, back) }
+        onUi { game.startPassAndPlay(io.github.sergiodavies.bughex.game.Expansions()) }
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("How bugs move").performClick()
+        rule.onNodeWithText("Pillbug").assertExists()
+        shot("desktop-21-how-bugs-move")
+        rule.onNodeWithText("Close").performClick()
+        rule.onNodeWithContentDescription("White Grasshopper, 3 in hand").performTouchInput { longClick() }
+        rule.onNodeWithText("Grasshopper").assertExists()
+        rule.onNodeWithText("Pillbug").assertDoesNotExist()
+        shot("desktop-22-grasshopper")
+    }
+
+    /** A network game seen from the host: chat, and the guest asking to take back a move. */
+    @Test
+    fun chatAndUndoRequestInANetworkGame() {
+        val guestScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val guest = GameController(guestScope, DesktopPlatform(PropertiesStore(File(dir, "guest.properties")), File(dir, "guest-games")))
+        try {
+            rule.setContent { DesktopContent(game, platform, back) }
+            onUi { game.setDeviceName("Study PC") }
+            onUi { guest.setDeviceName("Zenfone 8 Flip") }
+            onUi { game.hostWifi(io.github.sergiodavies.bughex.game.Expansions(), io.github.sergiodavies.bughex.game.HostColorChoice.White) }
+            val port = game.net.value!!.port
+            onUi { guest.joinWifi("127.0.0.1", port) }
+            rule.waitUntil(15_000) { game.screen.value == Screen.Game && game.ui.value.online && guest.ui.value.online }
+
+            onUi { guest.sendChat("Hi! Ready when you are") }
+            rule.waitUntil(5_000) { game.ui.value.unreadChat == 1 }
+            rule.onNodeWithContentDescription("Chat").performClick()
+            rule.onNodeWithText("Message").performTextReplacement("Let's go. No mercy for your Queen")
+            rule.onNodeWithContentDescription("Send").performClick()
+            rule.waitUntil(5_000) { guest.ui.value.chat.size == 2 }
+            shot("desktop-19-chat")
+            rule.onNodeWithText("Close").performClick()
+
+            // Host moves, guest moves, guest asks to take it back
+            fun place(c: GameController, piece: Int) = onUi {
+                c.onHandPieceTapped(piece)
+                val d = c.ui.value.targets.first().destination
+                c.onHexTapped(d.q, d.r)
+                c.confirmMove()
+            }
+            place(game, io.github.sergiodavies.bughex.engine.PieceName.wS1)
+            rule.waitUntil(5_000) { guest.ui.value.snapshot.currentTurn == 1 }
+            place(guest, io.github.sergiodavies.bughex.engine.PieceName.bG1)
+            rule.waitUntil(5_000) { game.ui.value.snapshot.currentTurn == 2 }
+            onUi { guest.undo() }
+            rule.waitUntil(5_000) { game.ui.value.undoRequest == 1 }
+            rule.onNodeWithText("Take back a move?").assertExists()
+            shot("desktop-20-undo-request")
+            rule.onNodeWithText("Allow").performClick()
+            rule.waitUntil(5_000) { guest.ui.value.snapshot.currentTurn == 1 && game.ui.value.snapshot.currentTurn == 1 }
+        } finally {
+            onUi { guest.dispose() }
+            guestScope.cancel()
+        }
+    }
+
+    @Test
+    fun recordScreen() {
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(io.github.sergiodavies.bughex.ui.LocalAppInfo provides desktopAppInfo) {
+                io.github.sergiodavies.bughex.ui.BugHexTheme {
+                    androidx.compose.material3.Surface {
+                        io.github.sergiodavies.bughex.ui.RecordScreen(
+                            listOf(
+                                io.github.sergiodavies.bughex.game.Tally("ai:Medium", "Medium", 7, 2, 0),
+                                io.github.sergiodavies.bughex.game.Tally("ai:Hard", "Hard", 3, 6, 1),
+                                io.github.sergiodavies.bughex.game.Tally("ai:Extreme", "Extreme", 0, 2, 0),
+                                io.github.sergiodavies.bughex.game.Tally("player:k3x9", "Zenfone 8 Flip", 5, 4, 1),
+                                io.github.sergiodavies.bughex.game.Tally("player:p7q2", "Study PC", 2, 3, 0),
+                            ),
+                            onReset = {}, onBack = {},
+                        )
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("All games").assertExists()
+        shot("desktop-23-record")
     }
 
     @Test

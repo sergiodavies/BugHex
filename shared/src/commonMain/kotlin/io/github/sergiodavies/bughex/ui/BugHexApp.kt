@@ -41,6 +41,8 @@ fun BugHexApp(
     val ui by game.ui.collectAsState()
     val net by game.net.collectAsState()
     val savedGames by game.savedGames.collectAsState()
+    val extremeSeconds by game.extremeSeconds.collectAsState()
+    val tallies by game.tallies.collectAsState()
     val deviceName by game.deviceName.collectAsState()
     val deviceId by game.deviceIdFlow.collectAsState()
     val knownHosts by game.knownHosts.collectAsState()
@@ -65,7 +67,7 @@ fun BugHexApp(
 
     fun start(req: StartRequest) {
         when (req) {
-            is StartRequest.VsAi -> game.startVsAi(req.expansions, req.humanColor, req.level)
+            is StartRequest.VsAi -> game.startVsAi(req.expansions, req.humanColor, req.level, req.seconds)
             is StartRequest.PassAndPlay -> game.startPassAndPlay(req.expansions)
             is StartRequest.Host, is StartRequest.Join -> {
                 val bt = (req is StartRequest.Host && req.transport == Transport.Bluetooth) ||
@@ -100,7 +102,11 @@ fun BugHexApp(
             onRename = game::setDeviceName,
             deviceId = deviceId,
             onSetDeviceId = { id -> if (id == null) { game.newDeviceId(); true } else game.setDeviceId(id) },
+            extremeSeconds = extremeSeconds,
+            onRecord = { game.openRecord() },
         )
+
+        Screen.Record -> RecordScreen(tallies, onReset = game::resetRecord, onBack = { game.goHome() })
 
         Screen.SavedGames -> SavedGamesScreen(
             games = savedGames,
@@ -150,6 +156,15 @@ fun BugHexApp(
                     onRematch = game::rematch,
                     onReconnect = game::reconnect,
                     onMessageShown = game::consumeMessage,
+                    onMoveNow = game::moveNow,
+                    onConfirm = game::confirmMove,
+                    onTakeBack = game::takeBackMove,
+                    onAnswerUndo = game::answerUndo,
+                    onAskAssist = game::askAssist,
+                    onAnswerAssist = game::answerAssist,
+                    onSendChat = game::sendChat,
+                    onChatRead = game::chatRead,
+                    onShowAdvantage = game::setShowAdvantage,
                 ),
             )
         }

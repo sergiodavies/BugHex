@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 
-enum class Screen { Home, SavedGames, Lobby, Game }
+enum class Screen { Home, SavedGames, Lobby, Game, Record }
 
 enum class Transport { Wifi, Bluetooth }
 
@@ -51,6 +51,8 @@ data class NetState(
     val peerId: String? = null,
     /** What a guest is doing while it connects, e.g. looking for the host on the network. */
     val note: String? = null,
+    /** The other app's protocol version, from its HELLO (0 until then). */
+    val peerVersion: Int = 0,
 ) {
     enum class Status { Waiting, Connecting, Connected, Disconnected }
 }
@@ -61,6 +63,8 @@ data class GameUi(
     /** Colors this device may move. */
     val localColors: Set<Int>,
     val aiLevel: AiLevel = AiLevel.Medium,
+    /** Seconds a move for [AiLevel.Extreme]. */
+    val aiSeconds: Int = AiLevel.DEFAULT_SECONDS,
     val aiThinking: Boolean = false,
     val aiDepth: Int = 0,
     val selected: Int? = null,
@@ -68,16 +72,53 @@ data class GameUi(
     val hint: Move? = null,
     val resignedColor: Int? = null,
     val message: String? = null,
+    /** Two-player games: the move just made is on the board but waits for Confirm or Take back. */
+    val pendingMove: Boolean = false,
+    /** Network game: connected to a device that knows undo requests, chat and agreeing on hints. */
+    val online: Boolean = false,
+    /** Network game: this device asked to take back its last move and waits for the answer. */
+    val undoAsked: Boolean = false,
+    /** Network game: the other player asks to take back its move played at this turn. */
+    val undoRequest: Int? = null,
+    /** Network game: both players agreed to allow hints and the advantage bar. */
+    val assist: Boolean = false,
+    val assistAsked: Boolean = false,
+    /** Network game: the other player asks to allow hints and the advantage bar. */
+    val assistRequest: Boolean = false,
+    val chat: List<ChatLine> = emptyList(),
+    /** Chat messages received since the chat was last open. */
+    val unreadChat: Int = 0,
+    /** The player chose to see the advantage bar (where it is allowed, see [assistAllowed]). */
+    val showAdvantage: Boolean = false,
+    /** The engine's view of the current position, when the bar is shown. */
+    val advantage: Advantage? = null,
 ) {
-    val isLocalTurn: Boolean get() = snapshot.currentColor in localColors && !snapshot.gameOver && resignedColor == null
+    val isLocalTurn: Boolean get() = snapshot.currentColor in localColors && !snapshot.gameOver && resignedColor == null && !pendingMove
+
+    /** The game has ended (a move that ends it counts once it is confirmed). */
+    val finished: Boolean get() = (snapshot.gameOver && !pendingMove) || resignedColor != null
+
+    /** Hints and the advantage bar: always in local games, in network games once both players agree. */
+    val assistAllowed: Boolean get() = mode != GameMode.Network || assist
+
+    /** Who played the last move is on this device (network: this device's player). */
+    private val lastMoveIsMine: Boolean get() = snapshot.currentTurn > 0 && snapshot.currentColor !in localColors
+
     val canUndo: Boolean
-        get() = when (mode) {
-            GameMode.Network -> false
+        get() = !pendingMove && resignedColor == null && when (mode) {
+            // Asks the other player, for this device's last move, while the game goes on
+            GameMode.Network -> online && !undoAsked && lastMoveIsMine && !snapshot.gameOver
             // Something to take back only once the human has moved (White moves at turn 0, Black at turn 1)
-            GameMode.VsAi -> resignedColor == null && snapshot.currentTurn > localColors.first()
-            GameMode.PassAndPlay -> resignedColor == null && snapshot.currentTurn > 0
+            GameMode.VsAi -> snapshot.currentTurn > localColors.first()
+            GameMode.PassAndPlay -> snapshot.currentTurn > 0
         }
 }
+
+/**
+ * The engine's estimate of a position, from White's side: [white] from -1 (Black far ahead) to 1
+ * (White far ahead), or [forcedWinner] when the search found a win that can't be stopped.
+ */
+data class Advantage(val white: Double, val forcedWinner: Int?, val depth: Int)
 
 /**
  * The game as the screens see it: local games against the AI or on one device, and games between
@@ -133,6 +174,13 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     val deviceName: StateFlow<String> = _deviceName.asStateFlow()
 
     /** Sets the name other devices see; a blank name goes back to the default. */
+    private val _extremeSeconds = MutableStateFlow(
+        platform.store.getInt(KEY_EXTREME_SECONDS, AiLevel.DEFAULT_SECONDS).coerceIn(AiLevel.MIN_SECONDS, AiLevel.MAX_SECONDS),
+    )
+
+    /** The last time chosen for the Extreme level, offered again on the home screen. */
+    val extremeSeconds: StateFlow<Int> = _extremeSeconds.asStateFlow()
+
     fun setDeviceName(name: String) {
         val clean = name.replace(Regex("\\s+"), " ").trim().take(MAX_NAME_LENGTH)
         if (clean.isEmpty() || clean == platform.defaultDeviceName) {
@@ -208,13 +256,45 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
 
     val bluetoothAvailable: Boolean get() = platform.bluetooth != null
 
+    private val record = Record(platform.store)
+    private val _record = MutableStateFlow(record.sorted())
+
+    /** Games won, lost and drawn, by computer level and by opponent. */
+    val tallies: StateFlow<List<Tally>> = _record.asStateFlow()
+
+    fun openRecord() {
+        _record.value = record.sorted()
+        _screen.value = Screen.Record
+    }
+
+    fun resetRecord() {
+        record.reset()
+        _record.value = record.sorted()
+    }
+
+    /** The move made but not confirmed yet, as UHP text, to send when it is confirmed. */
+    private var pendingMoveString: String? = null
+
+    private var evalJob: Job? = null
+    private var evalToken: CancellationToken? = null
+    private val evalLock = kotlinx.coroutines.sync.Mutex()
+    private var evalAi: GameAI? = null
+    private var evalAiType: GameType? = null
+    private var showAdvantageSetting = platform.store.getString(KEY_SHOW_ADVANTAGE) == "true"
+
     private val helperThreads = maxOf(Runtime.getRuntime().availableProcessors() / 2 - 1, 0) // Mzinga's "Auto"
 
     // region Starting games
 
-    fun startVsAi(expansions: Expansions, humanColor: Int, level: AiLevel) {
+    /** [seconds]: how long the computer thinks a move at [AiLevel.Extreme] (ignored by the other levels). */
+    fun startVsAi(expansions: Expansions, humanColor: Int, level: AiLevel, seconds: Int = _extremeSeconds.value) {
         leaveNetworkGame()
-        startLocal(Board(expansions.gameType), GameMode.VsAi, setOf(humanColor), level)
+        val s = seconds.coerceIn(AiLevel.MIN_SECONDS, AiLevel.MAX_SECONDS)
+        if (level == AiLevel.Extreme && s != _extremeSeconds.value) {
+            _extremeSeconds.value = s
+            platform.store.put(mapOf(KEY_EXTREME_SECONDS to s))
+        }
+        startLocal(Board(expansions.gameType), GameMode.VsAi, setOf(humanColor), level, seconds = s)
     }
 
     fun startPassAndPlay(expansions: Expansions) {
@@ -242,12 +322,12 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
             saved.mode != GameMode.Network -> {
                 leaveNetworkGame()
                 val colors = if (saved.mode == GameMode.VsAi) saved.localColors.take(1).toSet() else setOf(PlayerColor.White, PlayerColor.Black)
-                startLocal(restored, saved.mode, colors, saved.aiLevel, id = saved.id, created = saved.created)
+                startLocal(restored, saved.mode, colors, saved.aiLevel, id = saved.id, created = saved.created, seconds = saved.aiSeconds)
             }
             saved.isHost -> {
                 leaveNetworkGame()
                 hostColor = saved.localColors.first()
-                useGame(restored, GameMode.Network, setOf(hostColor), saved.id, saved.created)
+                useGame(restored, GameMode.Network, setOf(hostColor), saved.id, saved.created, assist = saved.assist, chat = saved.chat)
                 if (saved.transport == Transport.Bluetooth) startBluetoothHost() else startWifiHost()
                 _screen.value = Screen.Lobby
             }
@@ -289,8 +369,9 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     private fun startLocal(
         newBoard: Board, mode: GameMode, localColors: Set<Int>, level: AiLevel,
         id: String = SavedGame.newId(), created: Long = System.currentTimeMillis(),
+        seconds: Int = _extremeSeconds.value,
     ) {
-        useGame(newBoard, mode, localColors, id, created, level)
+        useGame(newBoard, mode, localColors, id, created, level, seconds)
         ai = if (mode == GameMode.VsAi) engineConfig.getGameAI(board.gameType) else null
         _screen.value = Screen.Game
         save()
@@ -298,17 +379,28 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     }
 
     /** Makes [newBoard] the current game, saved under [id]. */
-    private fun useGame(newBoard: Board, mode: GameMode, localColors: Set<Int>, id: String, created: Long, level: AiLevel = AiLevel.Medium) {
+    private fun useGame(
+        newBoard: Board, mode: GameMode, localColors: Set<Int>, id: String, created: Long,
+        level: AiLevel = AiLevel.Medium, seconds: Int = AiLevel.DEFAULT_SECONDS,
+        assist: Boolean = false, chat: List<ChatLine> = emptyList(),
+    ) {
         cancelAi()
         board = newBoard
         ai = null
         gameId = id
         gameCreated = created
-        _ui.value = GameUi(BoardSnapshot.of(board), mode, localColors, aiLevel = level)
+        pendingMoveString = null
+        _ui.value = GameUi(
+            BoardSnapshot.of(board), mode, localColors, aiLevel = level, aiSeconds = seconds,
+            assist = assist, chat = chat, showAdvantage = showAdvantageSetting,
+            online = mode == GameMode.Network && _net.value?.let { it.status == NetState.Status.Connected && it.peerVersion >= 3 } == true,
+        )
+        evaluate()
     }
 
     fun goHome() {
         cancelAi()
+        cancelEval()
         _savedGames.value = saves.list()
         _screen.value = Screen.Home
     }
@@ -363,7 +455,6 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     }
 
     private fun playLocal(move: Move) {
-        val turn = board.currentTurn
         val moveString = board.getMoveString(move)
         try {
             board.play(move, moveString)
@@ -371,21 +462,77 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
             showMessage(e.message ?: "Invalid move")
             return
         }
-        if (_ui.value.mode == GameMode.Network) connection?.send(Message.PlayMove(turn, moveString))
+        if (_ui.value.mode != GameMode.VsAi) {
+            // Two players: the move is shown in place and waits for Confirm or Take back. It isn't
+            // saved or sent until then, so closing the app takes it back.
+            pendingMoveString = moveString
+            _ui.update { it.copy(snapshot = BoardSnapshot.of(board), selected = null, targets = emptyList(), hint = null, pendingMove = true) }
+            evaluate()
+            return
+        }
         afterMove()
+    }
+
+    /** Two-player games: the move on the board is final; in a network game it goes to the other device. */
+    fun confirmMove() {
+        val state = _ui.value
+        val moveString = pendingMoveString ?: return
+        if (!state.pendingMove) return
+        pendingMoveString = null
+        _ui.update { it.copy(pendingMove = false) }
+        if (state.mode == GameMode.Network) connection?.send(Message.PlayMove(board.currentTurn - 1, moveString))
+        afterMove()
+    }
+
+    /** Two-player games: the move on the board is taken back before anyone else sees it. */
+    fun takeBackMove() {
+        if (!_ui.value.pendingMove) return
+        board.tryUndoLastMove()
+        pendingMoveString = null
+        _ui.update { it.copy(snapshot = BoardSnapshot.of(board), pendingMove = false, selected = null, targets = emptyList()) }
+        evaluate()
     }
 
     private fun afterMove() {
         _ui.update {
             it.copy(snapshot = BoardSnapshot.of(board), selected = null, targets = emptyList(), hint = null)
         }
+        countIfFinished()
         save()
         maybeStartAi()
+        evaluate()
+    }
+
+    /** Adds a game that has just ended on the board to the record (once per game). */
+    private fun countIfFinished() {
+        val state = _ui.value
+        if (!board.gameIsOver || state.mode == GameMode.PassAndPlay) return
+        val mine = state.localColors.first()
+        val outcome = when (board.boardState) {
+            io.github.sergiodavies.bughex.engine.BoardState.Draw -> Outcome.Draw
+            io.github.sergiodavies.bughex.engine.BoardState.WhiteWins -> if (mine == PlayerColor.White) Outcome.Win else Outcome.Loss
+            io.github.sergiodavies.bughex.engine.BoardState.BlackWins -> if (mine == PlayerColor.Black) Outcome.Win else Outcome.Loss
+            else -> return
+        }
+        val counted = if (state.mode == GameMode.VsAi) {
+            record.count(gameId, Record.aiKey(state.aiLevel), state.aiLevel.label, outcome)
+        } else {
+            val n = _net.value
+            val old = saves.get(gameId)
+            val name = n?.peerName ?: old?.peerName ?: "Another player"
+            val key = (n?.peerId ?: old?.peerId)?.let(Record::playerKey) ?: (Tally.PLAYER_PREFIX + "name:" + name)
+            record.count(gameId, key, name, outcome)
+        }
+        if (counted) _record.value = record.sorted()
     }
 
     fun undo() {
         val state = _ui.value
         if (!state.canUndo) return
+        if (state.mode == GameMode.Network) {
+            askUndo()
+            return
+        }
         cancelAi()
         if (state.mode == GameMode.VsAi) {
             // Go back to the human's previous turn
@@ -406,16 +553,17 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
             state.mode == GameMode.PassAndPlay -> state.snapshot.currentColor
             else -> state.localColors.first()
         }
+        if (state.pendingMove) takeBackMove()
         cancelAi()
         if (state.mode == GameMode.Network) connection?.send(Message.Resign)
         _ui.update { it.copy(resignedColor = color, aiThinking = false, selected = null, targets = emptyList()) }
         save()
     }
 
-    /** Asks the AI for a suggestion for the player to move (not shown in network games). */
+    /** Asks the AI for a suggestion for the player to move (in network games once both players agreed). */
     fun hint() {
         val state = _ui.value
-        if (!state.isLocalTurn || state.aiThinking || state.mode == GameMode.Network) return
+        if (!state.isLocalTurn || state.aiThinking || !state.assistAllowed) return
         hintJob?.cancel()
         val clone = board.clone()
         val key = board.zobristKey
@@ -445,10 +593,11 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         if (board.currentColor in state.localColors) return
 
         cancelAi()
+        cancelEval() // the computer's own search gets the processor
         val clone = board.clone()
         val key = board.zobristKey
         val level = state.aiLevel
-        val token = CancellationToken(level.timeMillis)
+        val token = CancellationToken(level.thinkMillis(state.aiSeconds))
         aiToken = token
         engineAi.bestMoveFound = { args -> _ui.update { it.copy(aiDepth = args.depth) } }
         _ui.update { it.copy(aiThinking = true, aiDepth = 0) }
@@ -473,6 +622,11 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         }
     }
 
+    /** Stops the computer's search: it plays the best move it has found so far. */
+    fun moveNow() {
+        if (_ui.value.aiThinking && _ui.value.aiLevel.isTimed) aiToken?.cancel()
+    }
+
     private fun cancelAi() {
         aiToken?.cancel()
         aiToken = null
@@ -484,11 +638,77 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
 
     // endregion
 
+    // region Advantage bar
+
+    /** Shows or hides the advantage bar (remembered for the next games). */
+    fun setShowAdvantage(show: Boolean) {
+        showAdvantageSetting = show
+        platform.store.put(mapOf(KEY_SHOW_ADVANTAGE to if (show) "true" else null))
+        _ui.update { it.copy(showAdvantage = show, advantage = if (show) it.advantage else null) }
+        evaluate()
+    }
+
+    /**
+     * Estimates the current position in the background, for the advantage bar: a short search
+     * (about [EVAL_MILLIS]) on one thread, so it doesn't slow the game. Not while the computer
+     * thinks (it would compete for the processor): it runs again after the computer's move.
+     */
+    private fun evaluate() {
+        cancelEval()
+        val state = _ui.value
+        if (state.aiThinking) return // keeps the last estimate; evaluated again after the computer's move
+        if (!state.showAdvantage || !state.assistAllowed || !board.gameInProgress || state.resignedColor != null) {
+            if (state.advantage != null) _ui.update { it.copy(advantage = null) }
+            return
+        }
+        val clone = board.clone()
+        val key = board.zobristKey
+        val token = CancellationToken(EVAL_MILLIS)
+        evalToken = token
+        val sideToMove = board.currentColor
+        val gameType = board.gameType
+        evalJob = scope.launch {
+            val result = withContext(Dispatchers.Default) {
+                evalLock.lock()
+                try {
+                    if (token.isCancellationRequested) return@withContext null
+                    val engine = evalAi?.takeIf { evalAiType == gameType }
+                        ?: engineConfig.getGameAI(gameType, transpositionTableSizeMB = 16).also { evalAi = it; evalAiType = gameType }
+                    var last: io.github.sergiodavies.bughex.engine.ai.BestMoveFoundEventArgs? = null
+                    engine.bestMoveFound = { last = it }
+                    runCatching { engine.getBestMove(clone, Int.MAX_VALUE, 0, token) }
+                    engine.bestMoveFound = null
+                    last
+                } finally {
+                    evalLock.unlock()
+                }
+            } ?: return@launch
+            if (evalToken !== token || board.zobristKey != key) return@launch
+            val white = if (sideToMove == PlayerColor.White) result.score else -result.score
+            val advantage = when {
+                white == Double.POSITIVE_INFINITY -> Advantage(1.0, PlayerColor.White, result.depth)
+                white == Double.NEGATIVE_INFINITY -> Advantage(-1.0, PlayerColor.Black, result.depth)
+                else -> Advantage(kotlin.math.tanh(white / EVAL_SCALE), null, result.depth)
+            }
+            _ui.update { it.copy(advantage = advantage) }
+        }
+    }
+
+    private fun cancelEval() {
+        evalToken?.cancel()
+        evalToken = null
+        evalJob?.cancel()
+        evalJob = null
+    }
+
+    // endregion
+
     // region Saving
 
     /** Saves the current game after every move; a finished or resigned game is removed instead. */
     private fun save() {
         val state = _ui.value
+        if (state.pendingMove) return // saved once confirmed
         if (board.gameIsOver || state.resignedColor != null) {
             deleteSaved(gameId)
             return
@@ -504,6 +724,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
                 gameString = board.getGameString(),
                 localColors = state.localColors,
                 aiLevel = state.aiLevel,
+                aiSeconds = state.aiSeconds,
                 created = gameCreated,
                 updated = now,
                 transport = n?.transport ?: Transport.Wifi,
@@ -513,6 +734,8 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
                 peerId = n?.peerId ?: old?.peerId,
                 lastAddress = n?.lastAddress ?: old?.lastAddress,
                 lastPort = n?.lastPort?.takeIf { it > 0 } ?: old?.lastPort ?: 0,
+                assist = state.assist,
+                chat = state.chat.takeLast(SavedGame.MAX_CHAT),
             ),
         )
         _savedGames.value = saves.list()
@@ -683,13 +906,14 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         val n = _net.value ?: return
         when (m) {
             is Message.Hello -> {
-                if (m.version != Message.PROTOCOL_VERSION) {
-                    netError("${words.otherDevice.cap()} runs an incompatible version of the app.")
+                if (m.version < Message.MIN_PROTOCOL_VERSION) {
+                    netError("${words.otherDevice.cap()} runs an older version of BugHex: update it to play together.")
                     closeConnection()
                     return
                 }
                 // The other device's chosen name reads better in the saved games list than an address
-                _net.update { it?.copy(peerName = m.name ?: it.peerName, peerId = m.id ?: it.peerId) }
+                _net.update { it?.copy(peerName = m.name ?: it.peerName, peerId = m.id ?: it.peerId, peerVersion = m.version) }
+                _ui.update { it.copy(online = it.mode == GameMode.Network) }
                 val joined = _net.value
                 if (joined != null && !joined.isHost && joined.transport == Transport.Wifi && joined.lastAddress != null && joined.lastPort > 0) {
                     hosts.joined(KnownHost(joined.peerName ?: joined.lastAddress, joined.lastAddress, joined.lastPort, joined.peerId, System.currentTimeMillis()))
@@ -703,6 +927,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
             is Message.PlayMove -> {
                 val state = _ui.value
                 if (state.mode != GameMode.Network) return
+                if (state.undoAsked) _ui.update { it.copy(undoAsked = false) } // moving answers the request
                 if (m.turn != board.currentTurn || board.currentColor in state.localColors) {
                     desync("Received a move for turn ${m.turn + 1}, but ${words.thisDevice} is at turn ${board.currentTurn + 1}.")
                     return
@@ -726,12 +951,102 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
             Message.Ping -> connection?.send(Message.Pong)
             Message.Pong -> {}
             Message.Bye -> onDisconnected(null)
+            is Message.AskUndo -> {
+                val state = _ui.value
+                // Only the other player's last move, and only while it's this device's turn
+                val valid = state.mode == GameMode.Network && state.resignedColor == null &&
+                    m.turn == board.currentTurn - 1 - (if (state.pendingMove) 1 else 0) && board.currentTurn > 0
+                if (valid) _ui.update { it.copy(undoRequest = m.turn) } else connection?.send(Message.AnswerUndo(m.turn, false))
+            }
+            is Message.AnswerUndo -> {
+                val state = _ui.value
+                if (!state.undoAsked) return
+                _ui.update { it.copy(undoAsked = false) }
+                val peer = n.peerName ?: words.otherDevice
+                if (!m.yes) {
+                    showMessage("$peer didn't let you take back your move.")
+                } else if (m.turn == board.currentTurn - 1 && board.currentColor !in state.localColors) {
+                    board.tryUndoLastMove()
+                    afterMove()
+                    showMessage("$peer let you take back your move.")
+                }
+            }
+            Message.AskAssist -> if (!_ui.value.assist) _ui.update { it.copy(assistRequest = true) } else connection?.send(Message.AnswerAssist(true))
+            is Message.AnswerAssist -> if (_ui.value.assistAsked) {
+                _ui.update { it.copy(assistAsked = false, assist = it.assist || m.yes) }
+                showMessage(if (m.yes) "Hints and the advantage bar are allowed for both players." else "${n.peerName ?: words.otherDevice.cap()} preferred to play without hints.")
+                save()
+                evaluate()
+            }
+            is Message.Assist -> if (!n.isHost) {
+                _ui.update { it.copy(assist = m.on) }
+                save()
+                evaluate()
+            }
+            is Message.Chat -> {
+                _ui.update { it.copy(chat = it.chat + ChatLine(false, m.text, System.currentTimeMillis()), unreadChat = it.unreadChat + 1) }
+                save()
+            }
         }
     }
 
+    /** Network game: asks the other player to let this device take back its last move. */
+    private fun askUndo() {
+        val state = _ui.value
+        if (!state.canUndo || state.mode != GameMode.Network) return
+        connection?.send(Message.AskUndo(board.currentTurn - 1))
+        _ui.update { it.copy(undoAsked = true) }
+        showMessage("Asked ${_net.value?.peerName ?: words.otherDevice} to let you take back your move.")
+    }
+
+    /** Network game: the answer to the other player's request to take back its last move. */
+    fun answerUndo(allow: Boolean) {
+        val turn = _ui.value.undoRequest ?: return
+        _ui.update { it.copy(undoRequest = null) }
+        if (allow && _ui.value.pendingMove) takeBackMove()
+        val stillLast = turn == board.currentTurn - 1 && board.currentColor in _ui.value.localColors
+        connection?.send(Message.AnswerUndo(turn, allow && stillLast))
+        if (allow && stillLast) {
+            board.tryUndoLastMove()
+            afterMove()
+        }
+    }
+
+    /** Network game: asks the other player to allow hints and the advantage bar for both. */
+    fun askAssist() {
+        val state = _ui.value
+        if (state.mode != GameMode.Network || !state.online || state.assist || state.assistAsked) return
+        connection?.send(Message.AskAssist)
+        _ui.update { it.copy(assistAsked = true) }
+        showMessage("Asked ${_net.value?.peerName ?: words.otherDevice} to allow hints.")
+    }
+
+    fun answerAssist(allow: Boolean) {
+        if (!_ui.value.assistRequest) return
+        connection?.send(Message.AnswerAssist(allow))
+        _ui.update { it.copy(assistRequest = false, assist = it.assist || allow) }
+        save()
+        evaluate()
+    }
+
+    /** Network game: sends a chat message to the other player. */
+    fun sendChat(text: String) {
+        val clean = Message.oneLine(text)
+        if (clean.isEmpty() || !_ui.value.online) return
+        connection?.send(Message.Chat(clean))
+        _ui.update { it.copy(chat = it.chat + ChatLine(true, clean, System.currentTimeMillis())) }
+        save()
+    }
+
+    fun chatRead() {
+        _ui.update { it.copy(unreadChat = 0) }
+    }
+
     private fun sendStart() {
+        if (_ui.value.pendingMove) takeBackMove()
         connection?.send(Message.Start(hostColor, gameId, board.getGameString()))
-        _ui.update { it.copy(localColors = setOf(hostColor)) }
+        connection?.send(Message.Assist(_ui.value.assist))
+        _ui.update { it.copy(localColors = setOf(hostColor), online = true) }
         _screen.value = Screen.Game
         save()
     }
@@ -751,12 +1066,12 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         val created = mine?.created ?: System.currentTimeMillis()
         val myBoard = mine?.gameString?.takeIf { !syncSent && GameStrings.isAheadOf(it, m.gameString) }?.let(Board::tryParseGameString)
         if (myBoard != null) {
-            useGame(myBoard, GameMode.Network, setOf(1 - m.hostColor), m.gameId, created)
+            useGame(myBoard, GameMode.Network, setOf(1 - m.hostColor), m.gameId, created, assist = mine.assist, chat = mine.chat)
             syncSent = true
             connection?.send(Message.Sync(board.getGameString()))
         } else {
             val differed = mine != null && mine.gameString != m.gameString && !GameStrings.isAheadOf(m.gameString, mine.gameString)
-            useGame(hostBoard, GameMode.Network, setOf(1 - m.hostColor), m.gameId, created)
+            useGame(hostBoard, GameMode.Network, setOf(1 - m.hostColor), m.gameId, created, assist = mine?.assist ?: false, chat = mine?.chat.orEmpty())
             when {
                 differed -> showMessage("The two copies of this game differed: continuing with the host's, at turn ${board.currentTurn + 1}.")
                 mine != null -> showMessage("Game resumed at turn ${board.currentTurn + 1}.")
@@ -770,6 +1085,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     private fun onSync(m: Message.Sync) {
         val theirs = Board.tryParseGameString(m.gameString)
         if (theirs != null && GameStrings.isAheadOf(m.gameString, board.getGameString())) {
+            if (_ui.value.pendingMove) takeBackMove()
             cancelAi()
             board = theirs
             afterMove()
@@ -785,7 +1101,8 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         if (n.status != NetState.Status.Connected) return
         if (n.isHost) {
             hostColor = 1 - hostColor
-            useGame(Board(board.gameType), GameMode.Network, setOf(hostColor), SavedGame.newId(), System.currentTimeMillis())
+            // The chat goes on into the new game; hints have to be agreed again
+            useGame(Board(board.gameType), GameMode.Network, setOf(hostColor), SavedGame.newId(), System.currentTimeMillis(), chat = _ui.value.chat)
             sendStart()
         } else {
             connection?.send(Message.Rematch)
@@ -794,6 +1111,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     }
 
     private fun desync(detail: String) {
+        clearRequests()
         netError("$detail The two ${words.devices} are out of step; ${if (_net.value?.isHost == true) "reconnect to resend the game on ${words.thisDevice}." else "reconnect to get the host's game."}")
         closeConnection()
         _net.update { it?.copy(status = NetState.Status.Disconnected) }
@@ -802,6 +1120,12 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     private fun onDisconnected(error: String?) {
         connection = null
         _net.update { it?.copy(status = NetState.Status.Disconnected, error = error ?: it.error) }
+        clearRequests()
+    }
+
+    /** Requests waiting for an answer lapse when the connection goes. */
+    private fun clearRequests() {
+        _ui.update { it.copy(online = false, undoAsked = false, undoRequest = null, assistAsked = false, assistRequest = false) }
     }
 
     private fun netError(text: String) {
@@ -844,12 +1168,21 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
     /** Stops the AI and closes any connection; call when the owner goes away. */
     fun dispose() {
         cancelAi()
+        cancelEval()
         leaveNetworkGame()
     }
 
     companion object {
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_NAME = "device_name"
+        private const val KEY_EXTREME_SECONDS = "extreme_seconds"
+        private const val KEY_SHOW_ADVANTAGE = "show_advantage"
+
+        /** Search time for the advantage bar. */
+        private const val EVAL_MILLIS = 1_500L
+
+        /** Engine scores are in the hundreds of thousands; this maps them onto the bar (tanh). */
+        private const val EVAL_SCALE = 400_000.0
         const val MAX_NAME_LENGTH = 40
         val DEVICE_ID_PATTERN = Regex("[A-Za-z0-9_-]{1,32}")
     }

@@ -1,0 +1,1 @@
+New: Confirm or take back moves in two-player games; undo requests and chat in network games; advantage bar; how bugs move; your record of wins and losses; Extreme level with Move now. Network games need BugHex 0.4 on both devices.

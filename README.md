@@ -27,10 +27,14 @@ Jon Thysell or the Mzinga project.*
 ## Features
 
 - **Rules**: the base game plus the Mosquito, Ladybug and Pillbug expansions, in any combination.
-- **Against the computer**: Mzinga's AI with its trained weights, at four levels: looking one or
-  two moves ahead, or thinking for about 2 or 8 seconds a move. It runs in the background on
-  several cores, like Mzinga's own engine.
+- **Against the computer**: Mzinga's AI with its trained weights, at five levels: looking one or
+  two moves ahead, thinking for about 2 or 8 seconds a move, or *Extreme*, thinking for as long
+  as you choose (1 second to an hour a move), with *Move now* to make it play the best move found
+  so far. It runs in the background on several cores, like Mzinga's own engine.
 - **Same device**: two players take turns.
+- **Confirm before the turn passes**: in games between two players, on one device or two, a move
+  stays on the board with *Confirm* and *Take back*, so a move that looks wrong once the piece is
+  there can still be changed. Nothing reaches the other device until it is confirmed.
 - **Two devices over Wi-Fi**: the host advertises the game on the local network and the other
   device picks it from a list, or types the host's address and port (this also works over a
   VPN). No internet connection is needed.
@@ -39,7 +43,19 @@ Jon Thysell or the Mzinga project.*
   computer or against a phone, and finds games hosted by either (it has no Bluetooth).
 - Pinch (or the mouse wheel) to zoom, drag to pan, tap or click a piece to see where it can go.
   Stacks show their height, and a long press (or a right click) lists the pieces in a stack.
-- Undo (local games), hint, resign, rematch, and reconnection after a dropped connection.
+- Undo, hint, resign, rematch, and reconnection after a dropped connection. In network games,
+  undo asks the other player, who can allow it or not, for your last move while they haven't
+  replied to it.
+- **Chat** between the two players of a network game, kept with the saved game.
+- **Hints and an advantage bar**: the bar shows the engine's estimate of who is ahead (a short
+  search after each move), and says so when it finds a win that can't be stopped. It is an
+  estimate from Mzinga's scoring, not a probability. In network games, hints and the bar are off
+  until both players agree to allow them.
+- **How bugs move**: a summary of each bug's moves, from the menu or by long-pressing a piece
+  in hand.
+- **Your record**: games won, lost and drawn against each computer level and each player (told
+  apart by their installation id, so a renamed device stays the same player). Only games ended on
+  the board count: not resigned or abandoned games, nor games on one device.
 - Every game is saved after each move, against the computer, on one device or over the network,
   and listed under *Saved games* to resume later. A network game is saved on both devices: the
   device that hosted it hosts it again, the other rejoins, and they continue from the more
@@ -173,8 +189,11 @@ missed its last move), it sends that back (`SYNC`) and the host takes it. If the
 agree, the host's is used. When devices connect they send their installation id (random, made on
 first launch) and the name their player chose. The id is also in the DNS-SD TXT record (`id`, with
 `game` for the hosted game's id), so a guest can find a host again after its address changed.
-Protocol version 2 (BugHex 0.3) can't play with version 1 (0.1 and 0.2): the newer app says so,
-the older one just sees the connection close. Hosts advertise themselves as DNS-SD
+Protocol version 3 (BugHex 0.4) adds undo requests (`ASK UNDO`/`ANSWER UNDO`), chat (`CHAT`) and
+agreeing on hints (`ASK ASSIST`/`ANSWER ASSIST`, and `ASSIST` from the host with the game). It
+can't play with version 2 (0.3), which refuses any other version: the newer app says to update the
+older one. From version 3 on, unknown lines are ignored, so later versions can add messages and
+still play with 0.4. Hosts advertise themselves as DNS-SD
 service `_bughex._tcp` and listen on TCP port 47474 (or any free port if that one is taken). The
 service's TXT record lists all the host's IPv4 addresses (`addrs`, main address first) and an `id`;
 the joining device tries the addresses in its own subnets first, so a host with addresses on
@@ -230,7 +249,6 @@ The store description, screenshots and icon that F-Droid uses are in `fastlane/m
   Plasma on Wayland), and the `.deb` installed on Ubuntu; the `.rpm` has not been installed yet.
 - The desktop installers are not code-signed.
 - The desktop app has no Bluetooth: computers play over the network.
-- Undo is not available in games between two devices.
 - On Android, updating can hang until Google Play Protect is turned off for the duration of the
   update (see [Install](#android)).
 

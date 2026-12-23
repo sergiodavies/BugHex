@@ -2,7 +2,7 @@ BugHex is a two-player strategy game played with hexagonal bug tiles, compatible
 
 <b>Ways to play</b>
 <ul>
-<li>Against the computer, at four levels of strength</li>
+<li>Against the computer, at five levels of strength, the strongest thinking for as long as you choose</li>
 <li>Two players on one phone</li>
 <li>Two devices over Wi-Fi: another phone, or a computer running BugHex for Windows or Linux. The game is found automatically on the local network, or joined by address</li>
 <li>Two phones over Bluetooth, with no network at all</li>
@@ -12,8 +12,13 @@ BugHex is a two-player strategy game played with hexagonal bug tiles, compatible
 <ul>
 <li>Base game plus the Mosquito, Ladybug and Pillbug expansions, in any combination</li>
 <li>Pinch to zoom, drag to pan, tap a piece to see where it can go</li>
-<li>Undo, hints, rematch, reconnection after a dropped connection</li>
-<li>Local games are saved automatically</li>
+<li>Confirm or take back each move before the turn passes, in two-player games</li>
+<li>Undo, hints, rematch, reconnection after a dropped connection; undo in network games asks the other player</li>
+<li>Chat with the other player in network games</li>
+<li>An advantage bar with the engine's estimate of who is ahead</li>
+<li>How each bug moves, a long press away</li>
+<li>Your record of wins, losses and draws, by computer level and by player</li>
+<li>Every game is saved automatically</li>
 <li>Light and dark themes, portrait and landscape</li>
 </ul>
 

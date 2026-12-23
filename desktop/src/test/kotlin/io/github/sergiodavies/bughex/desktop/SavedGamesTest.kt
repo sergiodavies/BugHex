@@ -108,6 +108,7 @@ class SavedGamesTest {
                 }
                 mover.onHexTapped(move.destination.q, move.destination.r)
             }
+            mover.confirmMove()
         }
         waitUntil { players.all { it.ui.value.snapshot.currentTurn == snap.currentTurn + 1 } }
     }
@@ -186,6 +187,7 @@ class SavedGamesTest {
         onUi { a.startPassAndPlay(Expansions(mosquito = false)) }
         onUi { a.onHandPieceTapped(PieceName.wG1) }
         onUi { a.onHexTapped(0, 0) }
+        onUi { a.confirmMove() }
         val local = onUi { a.ui.value.snapshot.gameString }
         close(a)
 
@@ -208,6 +210,40 @@ class SavedGamesTest {
         // Resigning ends the game and removes it from the list
         onUi { b.resign() }
         assertEquals(listOf(games[0].id), onUi { b.savedGames.value.map { it.id } })
+    }
+
+    /** Extreme: the chosen time is kept with the game and offered again; "Move now" ends the search. */
+    @Test
+    fun extremeLevelKeepsItsTimeAndCanBeToldToMoveNow() {
+        val a = app("extreme")
+        assertEquals(AiLevel.DEFAULT_SECONDS, onUi { a.extremeSeconds.value })
+        // The player is Black, so the computer moves first, with two minutes to think
+        onUi { a.startVsAi(Expansions(), 1, AiLevel.Extreme, 120) }
+        assertEquals(120, onUi { a.ui.value.aiSeconds })
+        waitUntil { a.ui.value.aiThinking }
+        Thread.sleep(300)
+        val asked = System.currentTimeMillis()
+        onUi { a.moveNow() }
+        waitUntil(5_000) { a.ui.value.snapshot.currentTurn == 1 && !a.ui.value.aiThinking }
+        assertTrue(System.currentTimeMillis() - asked < 5_000)
+        assertEquals(120, onUi { a.extremeSeconds.value })
+        val saved = store("extreme").list().single()
+        assertEquals(AiLevel.Extreme, saved.aiLevel)
+        assertEquals(120, saved.aiSeconds)
+        close(a)
+
+        // After a restart: the time is offered again, and the resumed game keeps it
+        val b = app("extreme")
+        assertEquals(120, onUi { b.extremeSeconds.value })
+        onUi { assertTrue(b.resume(saved.id)) }
+        assertEquals(AiLevel.Extreme, onUi { b.ui.value.aiLevel })
+        assertEquals(120, onUi { b.ui.value.aiSeconds })
+
+        // A time out of range in the file is brought within range
+        val file = File(dir, "extreme-games").listFiles()!!.single()
+        assertTrue(file.readText().lines().contains("seconds=120"))
+        file.writeText(file.readText().replace("seconds=120", "seconds=99999"))
+        assertEquals(AiLevel.MAX_SECONDS, store("extreme").list().single().aiSeconds)
     }
 
     /** Both apps closed mid-game (same copies on both): the host hosts again, the guest rejoins. */
@@ -283,7 +319,7 @@ class SavedGamesTest {
     @Test
     fun helloCarriesIdAndName() {
         val m = Message.Hello(Message.PROTOCOL_VERSION, "k3x9", "Sergio's Zenfone 8 Flip")
-        assertEquals("HELLO bughex 2 k3x9 Sergio's Zenfone 8 Flip", m.encode())
+        assertEquals("HELLO bughex 3 k3x9 Sergio's Zenfone 8 Flip", m.encode())
         assertEquals(m, Message.decode(m.encode()))
         assertEquals(Message.Hello(2, null, null), Message.decode("HELLO bughex 2"))
     }
@@ -365,10 +401,12 @@ class SavedGamesTest {
         phone.send(Message.Hello(Message.PROTOCOL_VERSION))
         assertEquals(Message.PROTOCOL_VERSION, (received.poll(10, TimeUnit.SECONDS) as Message.Hello).version)
         assertEquals(Message.Start(0, "wireid", "Base;InProgress;White[2];wG1;bG1 wG1-"), received.poll(10, TimeUnit.SECONDS))
+        assertEquals(Message.Assist(false), received.poll(10, TimeUnit.SECONDS))
 
         // A copy that isn't this game plus moves: the host sends its own again
         phone.send(Message.Sync("Base;InProgress;Black[2];wA1;bA1 wA1-;wQ -wA1"))
         assertEquals(Message.Start(0, "wireid", "Base;InProgress;White[2];wG1;bG1 wG1-"), received.poll(10, TimeUnit.SECONDS))
+        assertEquals(Message.Assist(false), received.poll(10, TimeUnit.SECONDS))
 
         // This game plus a move: taken
         phone.send(Message.Sync("Base;InProgress;Black[2];wG1;bG1 wG1-;wQ -wG1"))

@@ -89,6 +89,7 @@ class DesktopNetworkTest {
                     }
                     mover.onHexTapped(move.destination.q, move.destination.r)
                 }
+                mover.confirmMove()
             }
             waitUntil { other.ui.value.snapshot.currentTurn == snap.currentTurn + 1 }
             assertEquals(onUi { mover.ui.value.snapshot.gameString }, onUi { other.ui.value.snapshot.gameString })
@@ -140,10 +141,14 @@ class DesktopNetworkTest {
         assertTrue(start is Message.Start, "expected START, got $start")
         assertEquals(0, start.hostColor)
         assertEquals("Base+P;NotStarted;White[1]", start.gameString)
+        assertEquals(Message.Assist(false), received.poll(10, TimeUnit.SECONDS))
 
         // The host (White) moves; the phone sees MOVE for turn 0
         onUi { host.onHandPieceTapped(io.github.sergiodavies.bughex.engine.PieceName.wG1) }
         onUi { host.onHexTapped(0, 0) }
+        // Nothing is sent until the move is confirmed
+        assertEquals(null, received.poll(300, TimeUnit.MILLISECONDS))
+        onUi { host.confirmMove() }
         val move = received.poll(10, TimeUnit.SECONDS)
         assertEquals(Message.PlayMove(0, "wG1"), move)
 
