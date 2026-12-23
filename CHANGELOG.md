@@ -2,7 +2,12 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
-## [0.4.0] - Unreleased
+## [0.4.1] - 2026-12-23
+
+- Building from source (and the Arch `bughex` package) no longer fails its tests when run from a
+  desktop session whose display refuses the connection: the desktop tests always run headless.
+
+## [0.4.0] - 2026-12-23
 
 - New: *Extreme* level against the computer, thinking for as long as you choose (from 1 second to
   an hour a move). The time is kept with the saved game and offered again for the next game.

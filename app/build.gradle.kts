@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.sergiodavies.bughex"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.4.0"
+        versionCode = 9
+        versionName = "0.4.1"
     }
 
     // Release signing: from keystore.properties (local builds) or environment variables (CI).
