@@ -31,8 +31,8 @@ enum class Outcome { Win, Loss, Draw }
  * The player's record: games finished on the board (a Queen Bee surrounded) against the computer, by
  * level, and against other players, by their installation id (so two devices with the same name stay
  * apart, and a renamed device stays one). Resigned and abandoned games don't count, nor games on one
- * device. Each game counts once, even if it is undone and finished again or finished on both devices
- * of a resumed game.
+ * device. Each game counts once, with its final result: if a finished game is undone and finished
+ * again, the new result replaces the old one.
  */
 class Record(private val store: KeyValueStore) {
 
@@ -50,29 +50,57 @@ class Record(private val store: KeyValueStore) {
         return levels + players
     }
 
-    /** Counts a finished game once; returns false if [gameId] was already counted. */
+    /**
+     * Counts a finished game: the first time it ends, or again with a different result after an
+     * undo, replacing the result counted before. Returns false if nothing changed.
+     */
     fun count(gameId: String, key: String, name: String, outcome: Outcome): Boolean {
-        val counted = store.getString(KEY_COUNTED).orEmpty().split(',').filter { it.isNotEmpty() }
-        if (gameId in counted) return false
+        // Games counted by 0.4 and 0.5.0 have no result stored, so they keep the one they had
+        val locked = store.getString(KEY_COUNTED).orEmpty().split(',').filter { it.isNotEmpty() }
+        if (gameId in locked) return false
+        val results = results().toMutableList()
+        val previous = results.firstOrNull { it.gameId == gameId }
+        if (previous != null && previous.key == key && previous.outcome == outcome) return false
+
         val all = tallies().toMutableList()
+        fun change(k: String, n: String, o: Outcome, by: Int) {
+            val i = all.indexOfFirst { it.key == k }
+            val t = if (i >= 0) all[i] else Tally(k, n)
+            val changed = when (o) {
+                Outcome.Win -> t.copy(wins = (t.wins + by).coerceAtLeast(0))
+                Outcome.Loss -> t.copy(losses = (t.losses + by).coerceAtLeast(0))
+                Outcome.Draw -> t.copy(draws = (t.draws + by).coerceAtLeast(0))
+            }
+            if (i >= 0) all[i] = changed else all.add(changed)
+        }
+        if (previous != null) {
+            change(previous.key, name, previous.outcome, -1)
+            results.remove(previous)
+        }
+        change(key, name, outcome, +1)
         val i = all.indexOfFirst { it.key == key }
-        val old = if (i >= 0) all[i] else Tally(key, name)
-        val new = when (outcome) {
-            Outcome.Win -> old.copy(wins = old.wins + 1)
-            Outcome.Loss -> old.copy(losses = old.losses + 1)
-            Outcome.Draw -> old.copy(draws = old.draws + 1)
-        }.copy(name = clean(name))
-        if (i >= 0) all[i] = new else all.add(new)
+        all[i] = all[i].copy(name = clean(name))
+        results.add(Result(gameId, key, outcome))
         store.put(
             mapOf(
-                KEY_RECORD to encode(all),
-                KEY_COUNTED to (counted + gameId).takeLast(MAX_COUNTED).joinToString(","),
+                KEY_RECORD to encode(all.filter { it.games > 0 }),
+                KEY_RESULTS to results.takeLast(MAX_COUNTED).joinToString("\n") { "${it.gameId}\t${it.key}\t${it.outcome.name}" },
             ),
         )
         return true
     }
 
-    fun reset() = store.put(mapOf(KEY_RECORD to null, KEY_COUNTED to null))
+    /** The result counted for each recent game. */
+    private data class Result(val gameId: String, val key: String, val outcome: Outcome)
+
+    private fun results(): List<Result> = store.getString(KEY_RESULTS).orEmpty().lines().mapNotNull { line ->
+        val f = line.split('\t')
+        if (f.size != 3) return@mapNotNull null
+        val o = runCatching { Outcome.valueOf(f[2]) }.getOrNull() ?: return@mapNotNull null
+        Result(f[0], f[1], o)
+    }
+
+    fun reset() = store.put(mapOf(KEY_RECORD to null, KEY_COUNTED to null, KEY_RESULTS to null))
 
     private fun encode(all: List<Tally>) = all.joinToString("\n") { "${it.key}\t${clean(it.name)}\t${it.wins}\t${it.losses}\t${it.draws}" }
 
@@ -80,9 +108,13 @@ class Record(private val store: KeyValueStore) {
 
     companion object {
         private const val KEY_RECORD = "record"
+        /** Ids of games counted by 0.4 and 0.5.0, without their result. */
         private const val KEY_COUNTED = "record_counted"
 
-        /** Game ids remembered to count each game once; older ones can't be finished again in practice. */
+        /** Each recent game's counted result: game id, opponent key, outcome. */
+        private const val KEY_RESULTS = "record_results"
+
+        /** Games remembered with their result; older ones can't be finished again in practice. */
         private const val MAX_COUNTED = 500
 
         fun aiKey(level: AiLevel) = Tally.AI_PREFIX + level.name

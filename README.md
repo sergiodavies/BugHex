@@ -59,7 +59,8 @@ Jon Thysell or the Mzinga project.*
   in hand.
 - **Your record**: games won, lost and drawn against each computer level and each player (told
   apart by their installation id, so a renamed device stays the same player). Only games ended on
-  the board count: not resigned or abandoned games, nor games on one device.
+  the board count: not resigned or abandoned games, nor games on one device. A game undone after it
+  ended and finished again counts with its final result.
 - Every game is saved after each move, against the computer, on one device or over the network,
   and listed under *Saved games* to resume later. A network game is saved on both devices: the
   device that hosted it hosts it again, the other rejoins, and they continue from the more

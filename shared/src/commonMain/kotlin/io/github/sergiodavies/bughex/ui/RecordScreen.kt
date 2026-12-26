@@ -59,7 +59,8 @@ fun RecordScreen(tallies: List<Tally>, onReset: () -> Unit, onBack: () -> Unit) 
         }
         Text(
             "Games ended on the board, against the computer and against other players on the network. " +
-                "Resigned and unfinished games don't count, nor games on one device.",
+                "Resigned and unfinished games don't count, nor games on one device. If you undo after " +
+                "a game has ended and finish it again, the new result replaces the old one.",
             style = MaterialTheme.typography.bodySmall,
         )
         if (tallies.isEmpty()) {

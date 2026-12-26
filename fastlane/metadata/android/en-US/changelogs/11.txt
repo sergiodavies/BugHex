@@ -1,0 +1,1 @@
+Your record: a game undone after it ended and finished again now counts with its final result.

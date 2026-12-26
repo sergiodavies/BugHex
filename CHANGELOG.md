@@ -2,6 +2,11 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
+## [0.5.1] - 2026-12-26
+
+- *Your record*: a game undone after it ended and finished again now counts with its final
+  result (a loss turned into a win counts as a win). Games counted before keep their result.
+
 ## [0.5.0] - 2026-12-26
 
 - New: *Master* level, BugHex's own search: the same rules and evaluation as Mzinga's, but better

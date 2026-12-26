@@ -174,13 +174,33 @@ class TwoPlayerFeaturesTest {
         assertTrue(onUi { b.tallies.value.isEmpty() })
     }
 
+    /** A game undone after it ended and finished again counts with its final result only. */
+    @Test
+    fun theFinalResultReplacesTheOneBeforeAnUndo() {
+        val store = PropertiesStore(File(dir, "final.properties"))
+        val r = Record(store)
+        val easy = Record.aiKey(AiLevel.Easy)
+        assertTrue(r.count("g1", easy, "Easy", Outcome.Loss))
+        assertTrue(r.count("g1", easy, "Easy", Outcome.Win)) // undone and won
+        assertEquals(Triple(1, 0, 0), r.tallies().single().let { Triple(it.wins, it.losses, it.draws) })
+        assertTrue(r.count("g1", easy, "Easy", Outcome.Draw)) // undone again, drawn
+        assertFalse(r.count("g1", easy, "Easy", Outcome.Draw))
+        assertEquals(Triple(0, 0, 1), r.tallies().single().let { Triple(it.wins, it.losses, it.draws) })
+        assertTrue(r.count("g2", easy, "Easy", Outcome.Win))
+        assertEquals(Triple(1, 0, 1), Record(store).tallies().single().let { Triple(it.wins, it.losses, it.draws) })
+
+        // Games counted by 0.4/0.5.0 (ids only) keep the result they had
+        store.put(mapOf("record_counted" to "old1,old2"))
+        assertFalse(r.count("old1", easy, "Easy", Outcome.Win))
+    }
+
     @Test
     fun recordKeepsPlayersApartByInstallationId() {
         val r = Record(PropertiesStore(File(dir, "r.properties")))
         assertTrue(r.count("g1", Record.playerKey("id-a"), "Zenfone", Outcome.Win))
         assertTrue(r.count("g2", Record.playerKey("id-b"), "Zenfone", Outcome.Loss))
         assertTrue(r.count("g3", Record.playerKey("id-a"), "Zenfone (renamed)", Outcome.Draw))
-        assertFalse(r.count("g3", Record.playerKey("id-a"), "Zenfone (renamed)", Outcome.Win)) // counted once
+        assertFalse(r.count("g3", Record.playerKey("id-a"), "Zenfone (renamed)", Outcome.Draw)) // the same result counts once
         assertTrue(r.count("g4", Record.aiKey(AiLevel.Easy), "Easy", Outcome.Loss))
         val t = r.sorted()
         assertEquals(listOf("ai:Easy", "player:id-a", "player:id-b"), t.map { it.key })
