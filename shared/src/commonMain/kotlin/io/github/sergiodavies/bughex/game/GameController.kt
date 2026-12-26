@@ -233,6 +233,9 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
 
     private var board = Board(GameType.BaseMLP)
     private var ai: GameAI? = null
+
+    /** The computer at the levels that use BugHex's stronger search. */
+    private var strongAi: io.github.sergiodavies.bughex.engine.ai.StrongAI? = null
     private var aiJob: Job? = null
     private var aiToken: CancellationToken? = null
     private var hintJob: Job? = null
@@ -372,7 +375,8 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         seconds: Int = _extremeSeconds.value,
     ) {
         useGame(newBoard, mode, localColors, id, created, level, seconds)
-        ai = if (mode == GameMode.VsAi) engineConfig.getGameAI(board.gameType) else null
+        ai = if (mode == GameMode.VsAi && !level.strong) engineConfig.getGameAI(board.gameType) else null
+        strongAi = if (mode == GameMode.VsAi && level.strong) engineConfig.getStrongAI(board.gameType) else null
         _screen.value = Screen.Game
         save()
         maybeStartAi()
@@ -387,6 +391,7 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         cancelAi()
         board = newBoard
         ai = null
+        strongAi = null
         gameId = id
         gameCreated = created
         pendingMoveString = null
@@ -567,9 +572,10 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         hintJob?.cancel()
         val clone = board.clone()
         val key = board.zobristKey
-        val hintAi = engineConfig.getGameAI(board.gameType, transpositionTableSizeMB = 8)
+        // Hints use the stronger search too, for about 2 seconds
+        val hintAi = engineConfig.getStrongAI(board.gameType, transpositionTableSizeMB = 8)
         hintJob = scope.launch {
-            val move = withContext(Dispatchers.Default) { runCatching { hintAi.getBestMove(clone, 2_000L, helperThreads) }.getOrNull() }
+            val move = withContext(Dispatchers.Default) { runCatching { hintAi.getBestMove(clone, Int.MAX_VALUE, CancellationToken(2_000L)) }.getOrNull() }
             if (move != null && board.zobristKey == key) _ui.update { it.copy(hint = move) }
         }
     }
@@ -588,7 +594,9 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
 
     private fun maybeStartAi() {
         val state = _ui.value
-        val engineAi = ai ?: return
+        val engineAi = ai
+        val strong = strongAi
+        if (engineAi == null && strong == null) return
         if (state.mode != GameMode.VsAi || !board.gameInProgress || state.resignedColor != null) return
         if (board.currentColor in state.localColors) return
 
@@ -599,13 +607,18 @@ class GameController(private val scope: CoroutineScope, private val platform: Ga
         val level = state.aiLevel
         val token = CancellationToken(level.thinkMillis(state.aiSeconds))
         aiToken = token
-        engineAi.bestMoveFound = { args -> _ui.update { it.copy(aiDepth = args.depth) } }
+        val onDepth: (io.github.sergiodavies.bughex.engine.ai.BestMoveFoundEventArgs) -> Unit = { args -> _ui.update { it.copy(aiDepth = args.depth) } }
+        engineAi?.bestMoveFound = onDepth
+        strong?.bestMoveFound = onDepth
         _ui.update { it.copy(aiThinking = true, aiDepth = 0) }
 
         aiJob = scope.launch {
             val move = withContext(Dispatchers.Default) {
                 val started = System.currentTimeMillis()
-                val m = runCatching { engineAi.getBestMove(clone, level.depth, helperThreads, token) }.getOrNull()
+                val m = runCatching {
+                    // The stronger search uses one thread; Mzinga's adds helper threads
+                    strong?.getBestMove(clone, level.depth, token) ?: engineAi!!.getBestMove(clone, level.depth, helperThreads, token)
+                }.getOrNull()
                 // Let very fast replies register as a move rather than a flicker
                 val elapsed = System.currentTimeMillis() - started
                 if (elapsed < 350) kotlinx.coroutines.delay(350 - elapsed)

@@ -297,6 +297,26 @@ class TwoPlayerFeaturesTest {
         assertTrue(onUi { b.ui.value.showAdvantage })
     }
 
+    /** Master: the stronger search plays, can be told to move now, and is saved and resumed as Master. */
+    @Test
+    fun masterLevel() {
+        val a = app("master")
+        onUi { a.startVsAi(Expansions(), 1, AiLevel.Master) } // the computer is White and moves first
+        waitUntil { a.ui.value.aiThinking }
+        waitUntil { a.ui.value.aiDepth >= 1 }
+        onUi { a.moveNow() }
+        waitUntil(5_000) { a.ui.value.snapshot.currentTurn == 1 && !a.ui.value.aiThinking }
+        val saved = store("master").list().single()
+        assertEquals(AiLevel.Master, saved.aiLevel)
+        // Hints come from the stronger search too
+        onUi { a.hint() }
+        waitUntil(10_000) { a.ui.value.hint != null }
+        onUi { a.dispose() }
+        val b = app("master")
+        onUi { assertTrue(b.resume(saved.id)) }
+        assertEquals(AiLevel.Master, onUi { b.ui.value.aiLevel })
+    }
+
     @Test
     fun newMessagesOnTheWire() {
         val messages = listOf(

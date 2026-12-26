@@ -15,16 +15,20 @@ import io.github.sergiodavies.bughex.engine.PlayerColor
 enum class GameMode { VsAi, PassAndPlay, Network }
 
 /**
- * AI strength. Mzinga's AI is searched either to a fixed depth (in plies) or for a fixed time;
+ * AI strength. The AI is searched either to a fixed depth (in plies) or for a fixed time;
  * time-limited levels go as deep as the device manages, so they get stronger on faster devices.
+ * [strong] levels use BugHex's own search ([io.github.sergiodavies.bughex.engine.ai.StrongAI]),
+ * the others Mzinga's; both judge positions with Mzinga's trained weights.
  */
-enum class AiLevel(val label: String, val depth: Int, val timeMillis: Long) {
+enum class AiLevel(val label: String, val depth: Int, val timeMillis: Long, val strong: Boolean = false) {
     Easy("Easy", 1, 0),
     Medium("Medium", 2, 0),
     Hard("Hard", Int.MAX_VALUE, 2_000),
     Expert("Expert", Int.MAX_VALUE, 8_000),
-    /** Thinks for as many seconds as the player chooses (see [thinkMillis]). */
-    Extreme("Extreme", Int.MAX_VALUE, 0),
+    /** BugHex's stronger search, for about 8 seconds a move like Expert. */
+    Master("Master", Int.MAX_VALUE, 8_000, strong = true),
+    /** The stronger search, for as many seconds as the player chooses (see [thinkMillis]). */
+    Extreme("Extreme", Int.MAX_VALUE, 0, strong = true),
     ;
 
     /** How long the computer thinks: [seconds] is the player's choice, used only by [Extreme]. */

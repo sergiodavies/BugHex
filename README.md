@@ -27,10 +27,14 @@ Jon Thysell or the Mzinga project.*
 ## Features
 
 - **Rules**: the base game plus the Mosquito, Ladybug and Pillbug expansions, in any combination.
-- **Against the computer**: Mzinga's AI with its trained weights, at five levels: looking one or
-  two moves ahead, thinking for about 2 or 8 seconds a move, or *Extreme*, thinking for as long
-  as you choose (1 second to an hour a move), with *Move now* to make it play the best move found
-  so far. It runs in the background on several cores, like Mzinga's own engine.
+- **Against the computer**: Mzinga's AI with its trained weights, at six levels: looking one or
+  two moves ahead, thinking for about 2 or 8 seconds a move, *Master*, and *Extreme*, thinking for
+  as long as you choose (1 second to an hour a move), with *Move now* to make it play the best move
+  found so far. *Master* and *Extreme* use BugHex's own search (`StrongAI`), with the same rules
+  and evaluation as Mzinga's: it orders moves better (killer and history heuristics), reduces late
+  quiet moves, and doesn't skip the quiescence search around the queens the way Mzinga's zero-width
+  windows do. At the same time a move it beat Mzinga's search 37–2 (1 draw) at 0.3 s and 20–0 at
+  2 s (`StrengthMatchTest`, run with `BUGHEX_MATCH=games,ms,gametype`). Hints use it too.
 - **Same device**: two players take turns.
 - **Confirm before the turn passes**: in games between two players, on one device or two, a move
   stays on the board with *Confirm* and *Take back*, so a move that looks wrong once the piece is

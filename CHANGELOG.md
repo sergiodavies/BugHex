@@ -2,6 +2,14 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+- New: *Master* level, BugHex's own search: the same rules and evaluation as Mzinga's, but better
+  move ordering, late move reductions, and a full quiescence search around the queens. Thinking
+  for the same time, it beat Mzinga's search 37–2 with 1 draw at 0.3 s a move, and 20–0 at 2 s.
+  It thinks about 8 seconds a move, like Expert.
+- *Extreme* and hints use the stronger search too.
+
 ## [0.4.1] - 2026-12-23
 
 - Building from source (and the Arch `bughex` package) no longer fails its tests when run from a

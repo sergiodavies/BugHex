@@ -163,7 +163,8 @@ fun HomeScreen(
                         AiLevel.Medium -> "Looks two moves ahead."
                         AiLevel.Hard -> "Thinks for about 2 seconds a move."
                         AiLevel.Expert -> "Thinks for about 8 seconds a move."
-                        AiLevel.Extreme -> "Thinks for as long as you choose. While it thinks, you can tell it to move now."
+                        AiLevel.Master -> "BugHex's own, stronger search: about 8 seconds a move, and it sees much more around the queens."
+                        AiLevel.Extreme -> "The stronger search, for as long as you choose. While it thinks, you can tell it to move now."
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )

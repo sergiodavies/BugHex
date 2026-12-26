@@ -106,6 +106,13 @@ class EngineConfig private constructor(
         return result
     }
 
+    /** The stronger search ([StrongAI]) with this game type's trained weights. */
+    fun getStrongAI(gameType: GameType, transpositionTableSizeMB: Int = 32): StrongAI {
+        val mw = getMetricWeights(gameType)
+        // The inner GameAI only scores positions: its own transposition table stays unused
+        return StrongAI(GameAIConfig(startMetricWeights = mw[0], endMetricWeights = mw[1], transpositionTableSizeMB = 1), transpositionTableSizeMB)
+    }
+
     fun getGameAI(
         gameType: GameType,
         transpositionTableSizeMB: Int? = this.transpositionTableSizeMB,
