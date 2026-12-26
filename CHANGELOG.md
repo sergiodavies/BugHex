@@ -2,7 +2,7 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-26
 
 - New: *Master* level, BugHex's own search: the same rules and evaluation as Mzinga's, but better
   move ordering, late move reductions, and a full quiescence search around the queens. Thinking

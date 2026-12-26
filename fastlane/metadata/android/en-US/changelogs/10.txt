@@ -1,0 +1,1 @@
+New: Master level, a stronger computer player with BugHex's own search. Extreme and hints use it too.
