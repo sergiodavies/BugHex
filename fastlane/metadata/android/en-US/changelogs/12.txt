@@ -1,0 +1,1 @@
+Fixed: device names and chat messages with accents, symbols or emoji now arrive intact on the other device.

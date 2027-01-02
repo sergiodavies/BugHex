@@ -2,6 +2,12 @@
 
 All notable changes to BugHex are listed here. Versions follow [semantic versioning](https://semver.org).
 
+## [0.5.2] - 2027-01-02
+
+- Fixed: device names and chat messages with characters outside ASCII (accents, symbols, emoji,
+  other scripts) arrived garbled on the other device. Lines are now decoded as UTF-8. Both devices
+  need the fix for names and messages to show correctly in both directions.
+
 ## [0.5.1] - 2026-12-26
 
 - *Your record*: a game undone after it ended and finished again now counts with its final

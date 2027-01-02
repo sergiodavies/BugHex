@@ -29,18 +29,20 @@ class LineConnection(
         readerThread = Thread({
             var error: String? = null
             try {
-                val buf = StringBuilder()
+                // Bytes until the end of the line, then decoded as UTF-8 all at once: a character
+                // outside ASCII takes several bytes, so decoding byte by byte would garble it.
+                val buf = java.io.ByteArrayOutputStream()
                 while (!closed.get()) {
                     val b = input.read()
                     if (b < 0) break
                     if (b == '\n'.code) {
-                        val line = buf.toString().trimEnd('\r')
-                        buf.setLength(0)
+                        val line = buf.toString(Charsets.UTF_8.name()).trimEnd('\r')
+                        buf.reset()
                         Message.decode(line)?.let(onMessage)
                     } else {
                         // Protocol lines are short; refuse absurdly long ones instead of buffering them.
-                        if (buf.length >= MAX_LINE) throw java.io.IOException("Line too long")
-                        buf.append(b.toChar())
+                        if (buf.size() >= MAX_LINE) throw java.io.IOException("Line too long")
+                        buf.write(b)
                     }
                 }
             } catch (e: Exception) {
@@ -74,7 +76,7 @@ class LineConnection(
         if (closed.compareAndSet(false, true)) {
             writer.execute {
                 try {
-                    output.write("BYE\n".toByteArray())
+                    output.write("BYE\n".toByteArray(Charsets.UTF_8))
                     output.flush()
                 } catch (_: Exception) {
                 }
